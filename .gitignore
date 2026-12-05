@@ -20,3 +20,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# materiały spoza projektu PartPark
+/Testy zespołowe/

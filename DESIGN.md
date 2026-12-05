@@ -1,6 +1,6 @@
 # PartPark — design.md
 
-System projektowy aplikacji PartPark w wersji zgodnej ze specyfikacją 2.4 (ramka aplikacji: każdy etap to jeden ekran, który mieści się w oknie na komputerze i na telefonie; pasek kroków i pasek akcji są zawsze widoczne; ekran cennika z trendem cen; dwie rozdzielone perspektywy: klient i moduł sBoM Studio). Źródło: prototyp ([link](https://claude.ai/artifact/WcigZ593MGMhwZZYKV7qMv)). Dotyczy wszystkich ekranów z [specyfikacji](./docs/specyfikacja.md).
+System projektowy aplikacji PartPark w wersji zgodnej ze specyfikacją 2.4 (ramka aplikacji: każdy etap to jeden ekran, który mieści się w oknie na komputerze i na telefonie; pasek kroków i pasek akcji są zawsze widoczne; ekran cennika z trendem cen; dwie rozdzielone perspektywy: klient i moduł sBoM Studio). Źródło: prototyp ([demo](https://partpark-prototype.vercel.app/partpark-prototyp.html)). Dotyczy wszystkich ekranów z [specyfikacji](./docs/specyfikacja.md). Sekcja 6.14 opisuje ekran logowania dla MVP według `SPEC.md` (US1).
 
 ## 1. Zasady
 
@@ -117,7 +117,7 @@ Co mieści się w oknie, a co przewija się we własnej ramce:
 
 | Ekran | Zawsze w oknie | Przewija się w ramce |
 |---|---|---|
-| K1 Produkt | Wyszukiwarka, filtry branż | Karty produktów, gdy jest ich więcej niż mieści okno (pięć produktów demo mieści się bez przewijania); filtry branż w poziomie |
+| K1 Produkt | Wyszukiwarka, filtry branż | Karty produktów, gdy jest ich więcej niż mieści okno (trzy produkty demo mieszczą się bez przewijania); filtry branż w poziomie |
 | K2 Części | Model z narzędziami i paskiem zaznaczenia | Lista części, pozycje rozwiniętego kompletu |
 | K3 Zapytanie | Przełącznik widoku, suma szacunkowa, zastrzeżenie cenowe; segment pilności i sześć pól wymaganych formularza | Tabela pozycji; formularz po rozwinięciu „Dodatkowych informacji” i na telefonie 360 × 640 |
 | K4 Potwierdzenie | Tytuł, przełączniki, przyciski pobierania | Podgląd PDF / XML |
@@ -235,7 +235,7 @@ Stany: hover (jaśniej / `--surface`), fokus = obrys 3 px `--accent` z odstępem
 
 Miniatura 3:2 renderowana z modelu (dla PNG: sam obraz) na gradiencie sceny. Pod nią nazwa, producent i branża, kod (mono) oraz wersja i data sBoM, a na dole „Otwórz model →” w `--leaf`. Aktywna karta: obrys `--accent` + poświata 3 px `--accent-soft`. Plakietki w prawym górnym rogu: liczba zaznaczeń (akcent) i „nowa wersja sBoM” (`--leaf`) po publikacji. Kliknięcie karty otwiera produkt i przechodzi do kroku 2.
 
-Poniżej 641 px karta jest wierszem: miniatura 96 px po lewej, obok nazwa, producent i branża, kod oraz wersja i data sBoM. Wiersz nie ma napisu „Otwórz model →”, bo cały jest przyciskiem. Dzięki temu pięć produktów mieści się na ekranie telefonu bez przewijania.
+Poniżej 641 px karta jest wierszem: miniatura 96 px po lewej, obok nazwa, producent i branża, kod oraz wersja i data sBoM. Wiersz nie ma napisu „Otwórz model →”, bo cały jest przyciskiem. Dzięki temu katalog mieści się na ekranie telefonu bez przewijania: w wersji 11 prototypu mieściło się pięć produktów, w wersji 12 są trzy.
 
 ### 6.5 Viewer
 
@@ -249,7 +249,7 @@ Poniżej 641 px karta jest wierszem: miniatura 96 px po lewej, obok nazwa, produ
 - Dymek przy kursorze: tło `--ink`, tekst `--bg`. Klient: nazwa, indeks, „ok. cena”, stan zaznaczenia, liczba pozycji kompletu. Studio: nazwa, indeks, status i pewność propozycji.
 - Kursor: `pointer` nad elementem wybieralnym, `grab` poza nim, `crosshair` przy narzędziu zaznaczania obszaru.
 - Kadrowanie: w wąskim, wysokim viewerze (telefon) kamera odsuwa się proporcjonalnie, żeby model mieścił się na szerokość.
-- Rozstrzał: części odsuwają się według wektorów z modelu; po zmianie kamera kadruje cały model. Wektory dobiera się tak, żeby każdą część zamienną było widać przynajmniej z jednego kierunku (np. karuzela rozsuwa się w pionie, żeby odsłonić łożysko pod tarczą).
+- Rozstrzał: części odsuwają się według wektorów z modelu; po zmianie kamera kadruje cały model. Wektory dobiera się tak, żeby każdą część zamienną było widać przynajmniej z jednego kierunku (np. w pompie korpus odsuwa się wzdłuż osi wału dalej niż wirnik, żeby odsłonić wirnik schowany w korpusie).
 - Odsłanianie części wybranej z listy: aplikacja sprawdza, czy część widać z bieżącego kierunku, potem z kierunków wzorcowych. Jeśli tak, kamera obraca się i przybliża. Jeśli nie, model sam się rozsuwa i dopiero wtedy kamera przybliża część.
 - Gest zaznaczenia: mysz = puszczenie przycisku do 6 px od miejsca naciśnięcia; dotyk = do 14 px, bez limitu czasu. Dalszy ruch to obrót modelu. Część wskazuje punkt pierwszego dotknięcia, a nie punkt puszczenia, więc drobny ruch palca nie przenosi zaznaczenia na sąsiednią część.
 - Tryb zwarty (viewer niższy niż 440 px, np. telefon 360 × 640): bez legendy i wiersza z kodem produktu, nazwa produktu w jednym wierszu, przyciski narzędzi i zoomu 36 px, pasek zaznaczenia w jednym wierszu z tekstem obcinanym wielokropkiem, lista kompletu do 92 px. Model zostaje widoczny między nakładkami.
@@ -358,12 +358,68 @@ Zmiana pola w edytorze nie przebudowuje listy: aktualizuje wiersz, stopkę, pase
 
 ### 6.13 Panel integracji ERP (moduł opcjonalny N6)
 
-Dotyczy modułu z [zalacznik-erp-api.md](./docs/zalacznik-erp-api.md).
+Dotyczy opcjonalnej integracji z ERP (N6). Załącznik z opisem API został usunięty z repozytorium 2026-12-05.
 
 - **Edytor mapowania:** trzy kolumny na szerokości ≥ 1021 px: model kanoniczny PartPark (drzewo pól, krój mono), reguły (karta reguły: źródło, transformacja, słownik, wartość domyślna), pola ERP (drzewo ze schematu, pola wymagane z gwiazdką). Poniżej 1021 px kolumny stają się zakładkami.
 - **Stan reguły:** zmapowane = pasek 3 px `--leaf`; wymagane bez reguły = pasek `--danger` i licznik w nagłówku; ostrzeżenie = pasek `--kit`.
 - **Podgląd:** dwa bloki kodu obok siebie (przed i po mapowaniu), krój mono, podświetlenie wiersza wybranego pola w obu blokach.
 - **Monitor:** tabela z kolumnami czas, zdarzenie, połączenie, wersja mapowania, status (pigułka), próby; wiersz rozwija trzy bloki: kanoniczny, po mapowaniu, odpowiedź ERP.
+
+### 6.14 Logowanie i drugi składnik
+
+Ekran dla MVP (`SPEC.md`, US1). Prototyp go nie ma: logowanie zastępuje w nim przełącznik perspektywy. Wzór nie był jeszcze zbudowany ani sprawdzony w przeglądarce.
+
+**Układ.** Przed zalogowaniem nie ma paska kroków ani paska akcji. Na tle `--bg` stoi jedna karta `--surface` o szerokości do 420 px, wyśrodkowana, z marką nad nagłówkiem. Pola wyglądają jak w formularzu zapytania (6.9), a jedna główna akcja Primary zajmuje całą szerokość karty. Karta ma mieścić się w oknie 360 × 640 bez przewijania strony; krok z kodem QR może przewijać się w ramce karty.
+
+**Krok 1 · E-mail i hasło.**
+
+- Pola „E-mail” i „Hasło”, każde z etykietą nad polem. Hasło jest zakryte, a przycisk „Pokaż hasło” / „Ukryj hasło” w polu je odsłania.
+- Główna akcja: „Zaloguj się”. W trakcie wysyłania przycisk jest nieaktywny i ma napis „Logowanie…”, żeby formularz nie poszedł dwa razy.
+- Pod polem hasła, gdy trzeba: „Włączony Caps Lock”.
+- Pod kartą: „Nie możesz się zalogować? Napisz do administratora PartPark: adres”. Ekran nie ma rejestracji ani linku „nie pamiętam hasła”, bo konta zakłada i resetuje administrator PartPark.
+
+**Krok 2 · Kod z aplikacji uwierzytelniającej.**
+
+- Nagłówek: „Wpisz kod z aplikacji uwierzytelniającej”. Jedno pole „Kod (6 cyfr)” w kroju mono, z odstępem między cyframi. Główna akcja: „Potwierdź”.
+- Pole jest jedno, a nie sześć osobnych okienek: kod da się wkleić, a czytnik ekranu czyta jedną etykietę.
+- Link „Wróć do logowania” kończy rozpoczęte logowanie. Pod kartą jest ten sam kontakt do administratora PartPark.
+
+**Pierwsze logowanie · dodanie aplikacji uwierzytelniającej.** Po zgodnym e-mailu i haśle konto bez drugiego składnika widzi kartę „Dodaj aplikację uwierzytelniającą”:
+
+1. „Zainstaluj aplikację uwierzytelniającą, np. Google Authenticator.”
+2. „Zeskanuj kod QR.” Kod QR stoi na białym polu z marginesem, także w ciemnym motywie (tokeny `--paper-*`), i ma co najmniej 180 × 180 px.
+3. „Wpisz 6-cyfrowy kod z aplikacji.” Główna akcja: „Włącz i zaloguj”.
+
+Pod kodem QR jest link „Nie możesz zeskanować? Pokaż klucz”. Klucz pojawia się jako tekst w kroju mono, w grupach po cztery znaki, z przyciskiem „Kopiuj”. Aplikacja pokazuje go tylko na tym ekranie i tylko do chwili potwierdzenia kodem.
+
+**Pierwsze hasło.** Użytkownik dostaje je e-mailem na adres, który został wcześniej zweryfikowany (decyzja właściciela PartPark z 2026-12-05), i wpisuje je w kroku 1. Ekranu zmiany hasła ten wzór nie opisuje: to, czy hasło z wiadomości jest jednorazowe i użytkownik zmienia je przy pierwszym logowaniu, jest do ustalenia (`SPEC.md`, sekcja 2).
+
+**Komunikaty.** Każdy ma `role="alert"`, jest powiązany z polem i ma ikonę, więc kolor `--danger` nie jest jedynym sygnałem.
+
+| Sytuacja | Komunikat | Co dzieje się z polami |
+|---|---|---|
+| Zły e-mail albo złe hasło | „Nieprawidłowy e-mail lub hasło.” | E-mail zostaje, hasło jest czyszczone, fokus wraca do hasła |
+| Zły albo przeterminowany kod | „Kod jest nieprawidłowy albo wygasł. Wpisz aktualny kod z aplikacji.” | Pole kodu jest czyszczone, użytkownik zostaje na kroku 2 |
+| Za dużo prób | „Zbyt wiele prób. Spróbuj ponownie za kilka minut.” | Główna akcja jest nieaktywna do końca blokady |
+| Sesja wygasła | „Sesja wygasła. Zaloguj się ponownie.” na ekranie logowania | Po zalogowaniu użytkownik wraca na ekran, z którego został wylogowany |
+| Brak połączenia | „Nie udało się połączyć. Sprawdź internet i spróbuj ponownie.” | Wpisane dane zostają |
+
+**Zasady bezpieczeństwa widoczne na ekranie.**
+
+- Ekran nie zdradza, czy konto istnieje. Zły e-mail i złe hasło dają ten sam komunikat, a komunikat o zbyt wielu próbach nie zależy od tego, czy adres jest w systemie.
+- Pola nie blokują wklejania i współpracują z menedżerem haseł: e-mail ma `autocomplete="username"`, hasło `autocomplete="current-password"`, a kod `autocomplete="one-time-code"` i `inputmode="numeric"`.
+- Ekran logowania nie pokazuje wymagań co do hasła ani podpowiedzi do niego.
+- Hasło, kod i klucz do aplikacji uwierzytelniającej nie trafiają do adresu strony ani do treści komunikatów.
+- E-mail nie jest wypełniany z adresu strony.
+- Do chwili potwierdzenia kodem aplikacja nie pokazuje katalogu, nazw producentów ani żadnych danych konta.
+- Ekran nie ładuje skryptów spoza własnej domeny.
+- Nie ma opcji „zapamiętaj to urządzenie” ani pomijania kodu.
+
+**Po zalogowaniu.** Rola konta decyduje o pierwszym ekranie: klient widzi katalog (K1), właściciel produktu repozytorium (S1), a administrator producenta moduł administratora. W nagłówku, w miejscu przełącznika perspektywy i znacznika „wersja demo”, stoją nazwa roli z adresem e-mail konta oraz przycisk „Wyloguj”.
+
+**Po wejściu ustawień MFA (N8).** Krok 2 ma trzy warianty: aplikacja uwierzytelniająca, kod SMS i kod na e-mail. Dla SMS i e-maila ekran pokazuje zamaskowany cel, np. „numer kończący się na 12”, czas ważności kodu oraz przycisk „Wyślij kod ponownie”, aktywny po 60 sekundach.
+
+Podstawa zasad: zalecenia OWASP dotyczące uwierzytelniania i wytyczne NIST SP 800-63B w brzmieniu znanym w chwili pisania wzoru. Przed budową trzeba je porównać z aktualnym tekstem.
 
 ## 7. Ruch
 
@@ -397,7 +453,7 @@ Dotyczy modułu z [zalacznik-erp-api.md](./docs/zalacznik-erp-api.md).
 - Trend ceny nazywamy zawsze tak samo: „wzrost”, „stała”, „spadek”. Zmiana w procentach ma znak i jedno miejsce po przecinku: „+6,0%”, „−5,0%”.
 - Terminy domenowe zostają: sBoM, indeks, komplet (kit), zapytanie ofertowe, biuro obsługi klienta, model serwisowy, rozstrzał, moment dokręcenia.
 - Kwoty: format `pl-PL`, „1 234,50 zł”; w XML kropka dziesiętna i dwa miejsca.
-- Dane demonstracyjne są oznaczone jako fikcyjne, a adresy e-mail mają domenę `.example`. Producenci w prototypie to role („Producent A”), nie wymyślone nazwy firm. Formularz zapytania startuje z danymi demonstracyjnymi (rola zamiast osoby) i ma nad polami zdanie: „Dane demonstracyjne. Nie podawaj prawdziwych danych osób ani firm.”
+- Dane demonstracyjne są oznaczone jako fikcyjne, a adresy e-mail mają domenę `.example`. Producenci w prototypie to role („Producent B”), nie wymyślone nazwy firm. Formularz zapytania startuje z danymi demonstracyjnymi (rola zamiast osoby) i ma nad polami zdanie: „Dane demonstracyjne. Nie podawaj prawdziwych danych osób ani firm.”
 
 ## 10. Ikony
 

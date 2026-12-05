@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Dotyczy | [DESIGN.md](./DESIGN.md) projektu PartPark |
-| Stan na | 2026-11-22 |
+| Stan na | 2026-12-05 |
 
 Plik podaje źródło DESIGN.md, link do niego i treść licencji. DESIGN.md jest opracowaniem własnym, udostępnianym na licencji CC BY 4.0. Osobno wymienione są elementy zewnętrzne, na które DESIGN.md się powołuje, razem z ich licencjami.
 
@@ -12,7 +12,7 @@ Plik podaje źródło DESIGN.md, link do niego i treść licencji. DESIGN.md jes
 | | |
 |---|---|
 | Nazwa źródła | PartPark design.md: własny system projektowy projektu PartPark, wyprowadzony z prototypu PartPark |
-| Link | Prototyp: https://claude.ai/artifact/WcigZ593MGMhwZZYKV7qMv (link prywatny; dostęp nadaje właściciel). Dokument: [DESIGN.md](./DESIGN.md) w katalogu głównym repozytorium |
+| Link | Prototyp: https://partpark-prototype.vercel.app/partpark-prototyp.html (adres publiczny) oraz https://claude.ai/artifact/WcigZ593MGMhwZZYKV7qMv (link prywatny; dostęp nadaje właściciel). Dokument: [DESIGN.md](./DESIGN.md) w katalogu głównym repozytorium |
 | Autor | Właściciel PartPark |
 | Pochodzenie | Opracowanie własne, przygotowane z pomocą Claude (Anthropic). Nie jest kopią ani przeróbką cudzego pliku DESIGN.md, szablonu ani systemu projektowego. Kolory, siatka, komponenty, ikony i znak marki powstały w tym projekcie. Projekt jest elementem szkolenia i nie powstaje na zlecenie pracodawcy |
 | Licencja | Creative Commons Uznanie autorstwa 4.0 Międzynarodowe (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Decyzja właściciela PartPark z 2026-11-22 |
