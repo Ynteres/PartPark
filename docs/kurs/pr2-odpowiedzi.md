@@ -1,6 +1,8 @@
 # PR2 · Prototyp HTML — klikalna ścieżka i trzy nazwane poprawki
 
-Plik do udostępnienia: `partpark-prototyp.html` (jeden plik, dane syntetyczne w środku, działa bez internetu).
+Plik do udostępnienia: `partpark-prototyp.html` (jeden plik, dane syntetyczne w środku, działa bez internetu). Ten sam plik działa pod adresem https://partpark-prototype.vercel.app/partpark-prototyp.html.
+
+**Stan: nieoddane** (2026-12-05). Peer test się odbył; wynik jest w `wyniki-testow.md`, test T2.
 
 **Jak powstał ten dokument.** Przejście ścieżki i sprawdzenia po poprawkach wykonała przeglądarka testowa: raz jako komputer (1360 × 900, mysz), raz jako telefon (390 × 844, dotyk). To emulacja telefonu, nie prawdziwe urządzenie. Karta P3 każe testować prototyp na komputerze, a telefon sprawdzić dopiero w M5, bo plik HTML otwarty z dysku na telefonie może nie zadziałać. Zanim wkleisz pole 3, powtórz sprawdzenia na komputerze, a wariant dotykowy w emulacji przeglądarki (w Edge: F12, potem Ctrl+Shift+M). Jeśli coś wyjdzie inaczej, popraw opis.
 
@@ -17,12 +19,12 @@ Formuła poleceń „co jest · co ma być · gdzie” pochodzi z treści zadani
 | Wzór to zdjęcie szkicu albo zrzut ekranu, z którego bierze się jedną rzecz | odstępstwo | Wzory były opisami słownymi, bez obrazu. Jeśli masz szkic albo zrzut ekranu, dopisz go w polu 2 |
 | Jeden plik HTML, bez bibliotek z internetu i bez serwera | tak, po poprawce | Biblioteki są w pliku. Usunąłem odwołanie do czcionek z internetu: plik otwarty z dysku nie wysyła żadnego zapytania do sieci |
 | Dane w samym pliku, bez pamięci przeglądarki i usług zewnętrznych | tak | Nic nie jest zapisywane. Po odświeżeniu prototyp wraca do stanu początkowego |
-| Dane syntetyczne: bez imion, nazwisk, adresów, telefonów i nazw firm, role zamiast osób | tak, po poprawce | Producenci nazywają się „Producent A–D”, formularz zapytania ma dane demonstracyjne, a z przykładów w dokumentach zniknęły nazwisko, NIP, telefon i adres |
-| Od 15 do 30 rekordów | więcej | 5 produktów, 46 części zamiennych i 33 indeksy biblioteki. Peer test dotyczy jednego produktu |
-| Prototyp nie wychodzi ponad brief | do decyzji | Strona główna zniknęła przy zmianie układu, a kroki prototypu odpowiadają ekranom z briefu (K1–K4 i S1–S4). Zostaje ekran „Instrukcje”, którego nie ma w briefie. Albo dopisz go do briefu, albo zgłoś jako poprawkę typu „ponad brief” |
+| Dane syntetyczne: bez imion, nazwisk, adresów, telefonów i nazw firm, role zamiast osób | tak, po poprawce | Producenci nazywają się „Producent B”, „Producent C” i „Producent D”, formularz zapytania ma dane demonstracyjne, a z przykładów w dokumentach zniknęły nazwisko, NIP, telefon i adres |
+| Od 15 do 30 rekordów | więcej | 3 produkty, 25 części zamiennych i 33 indeksy biblioteki (wersja 12). Peer test dotyczy jednego produktu |
+| Prototyp nie wychodzi ponad brief | tak, po zmianie briefu | Kroki prototypu odpowiadają ekranom z briefu (K1–K4 i S1–S4). Ekran „Instrukcje” został dopisany do części 4 briefu 2026-12-05, po oddaniu PR1 |
 | Prototyp testuje się na komputerze, telefon dopiero w M5 | tak, po poprawce | Pole 4 mówi o komputerze. Sprawdzenia „telefonu” to emulacja w przeglądarce na komputerze. Założenie o technologii z briefu mówi o telefonie testera: w peer teście sprawdzisz je tylko w emulacji, a na prawdziwym telefonie w M5 |
 | Test w pięć minut: zadanie jednym zdaniem, tester mówi na głos, autor milczy, jedno pytanie, formularz testera | tak, po poprawce | Pole 4 jest przepisane według tego przebiegu |
-| Uwagi o zachowaniu stają się poprawkami, uwagi o guście czekają na M2 | po teście | Do zrobienia po peer teście |
+| Uwagi o zachowaniu stają się poprawkami, uwagi o guście czekają na M2 | bez poprawek | Peer test się odbył. Trzy osoby nie zgłosiły uwag do zmiany. Zapis z pamięci jest w `wyniki-testow.md`, test T2 |
 
 Liczby znaków przy polach są policzone dla tekstu bez znaczników pogrubienia.
 
@@ -56,12 +58,14 @@ Kolejna zmiana zakresu, też poza polem 3. Polecenie: cenę poglądową ustawia 
 
 Co sprawdziłem na komputerze i w emulacji telefonu:
 
-- wzór CSV pobiera się z 63 indeksami i aktualnymi cenami (średnik, przecinek dziesiętny);
-- przykładowy CSV daje podgląd: 9 cen w górę, 5 w dół, 5 bez zmian i 2 wiersze do sprawdzenia (nieznany indeks, błędna cena);
-- po publikacji cennik ma wersję 13, kafle trendu pokazują 9 / 49 / 5, a historia indeksu ma nowy wpis ze źródłem;
+- wzór CSV pobiera się z 51 indeksami i aktualnymi cenami (średnik, przecinek dziesiętny);
+- przykładowy CSV daje podgląd: 7 cen w górę, 4 w dół, 4 bez zmian i 2 wiersze do sprawdzenia (nieznany indeks, błędna cena);
+- po publikacji cennik ma wersję 13, kafle trendu pokazują 7 / 40 / 4, a historia indeksu ma nowy wpis ze źródłem;
 - plik z przecinkiem jako separatorem i kropką dziesiętną też się wczytuje, plik bez wymaganych kolumn daje komunikat, a plik bez zmian nie pozwala publikować;
 - zmiana ceny w edytorze części i publikacja sBoM tworzą kolejną wersję cennika i wpis w historii;
 - klient widzi nową cenę i nową datę cen, a ekranu cennika nie widzi.
+
+Liczby w trzech pierwszych punktach pochodzą z wersji 12 prototypu, zmierzone ponownie 2026-12-05 w oknie komputera. W wersji 11 było 63 indeksów, podgląd 9 / 5 / 5 i kafle 9 / 49 / 5.
 
 Historia cen sprzed otwarcia prototypu jest fikcyjna, a zmiany znikają po odświeżeniu strony.
 
@@ -91,7 +95,7 @@ Co się zmieniło w prototypie:
 Co sprawdziłem w przeglądarce testowej, w oknach 1366 × 650 i 1680 × 900 (komputer), 820 × 1100 (tablet) oraz 390 × 844 i 360 × 640 (telefon z dotykiem):
 
 - na każdym ekranie obu ścieżek strona nie przewija się w pionie ani w poziomie, a pasek kroków i pasek akcji są w oknie;
-- pięć produktów katalogu mieści się bez przewijania we wszystkich pięciu oknach;
+- katalog mieści się bez przewijania we wszystkich pięciu oknach (pięć produktów w wersji 11, trzy w wersji 12);
 - pasek kroków pokazuje właściwy krok i stan po każdej akcji, także po zmianie perspektywy i powrocie;
 - sześć pól wymaganych formularza mieści się w oknach 1366 × 650 i 390 × 844; w oknie 360 × 640 formularz przewija się w swojej ramce;
 - trzy poprawki z pola 3 działają w nowym układzie;
@@ -106,15 +110,27 @@ Co zostaje i czego nie sprawdziłem:
 - przy telefonie trzymanym poziomo (okno niższe niż 521 px) ekran znowu się przewija, a nagłówek i pasek akcji są przyklejone do krawędzi;
 - czytnikiem ekranu tego układu nie sprawdzałem.
 
+### Wersja 12: bez produktów placów zabaw
+
+Zmiana danych z 2026-12-05, poza polem 3. Decyzja właściciela PartPark: pilotaż nie obejmuje placów zabaw, więc z prototypu zniknęły Producent A, karuzela i huśtawka. Przykładowy model importu STEP też pochodził z placu zabaw (bujak sprężynowy), dlatego zastąpił go wózek platformowy Producenta B. Ekrany i zachowanie obu ścieżek zostały bez zmian.
+
+Co to znaczy dla tego dokumentu:
+
+- polecenia i sprawdzenia w polu 3 zostają dosłowne; zdania o karuzeli opisują wersję, na której powstały poprawki;
+- uzupełnienia poprawki 2 (łożysko pod tarczą karuzeli) nie da się już obejrzeć w prototypie;
+- dziennik przejścia ścieżki i wcześniejsze sekcje opisują stan z chwili sprawdzenia, np. role „Producent A–D”.
+
+Co sprawdziłem w przeglądarce testowej 2026-12-05, w tych samych pięciu oknach co wcześniej:
+
+- katalog ma trzy karty, a po imporcie przykładowego STEP i publikacji cztery;
+- poprawki 1–3 działają na pompie: pusty start z podpowiedzią, napis „Rozsuń części”, odsłonięcie wirnika wybranego z listy, dotknięcie z ruchem palca 11 px, które zaznacza część (ruch 17 px i przeciągnięcie nie zaznaczają), oraz pasek zaznaczonej części z kompletem;
+- zestawy testów „Ścieżki” i „Układ” kończą się wynikiem `ALL OK`. Zestaw „Formularz” w zwykłym uruchomieniu zatrzymał się w przeglądarce testowej na limicie 30 s ładowania strony przy trzecim oknie, tak samo na pliku wersji 11; ten sam test uruchomiony z osobną przeglądarką dla każdego okna kończy się wynikiem `ALL OK` w pięciu oknach.
+
 ## Pole 1 · Link do prototypu
 
-Tu wklej własny link. Nie mam dostępu do Twojego Dysku Google ani OneDrive, więc ten krok zostaje po Twojej stronie.
+https://partpark-prototype.vercel.app/partpark-prototyp.html
 
-1. Prześlij plik `partpark-prototyp.html` na Dysk Google albo OneDrive.
-2. Ustaw udostępnianie „każdy, kto ma link” z prawem do wyświetlania.
-3. Skopiuj link i wklej go w pierwszym polu.
-
-Dysk Google i OneDrive zwykle nie uruchamiają pliku HTML w podglądzie. Recenzent pobiera plik na komputer i otwiera go dwuklikiem w przeglądarce. Plik nie potrzebuje internetu.
+Pod tym adresem działa prototyp w wersji 12: ten sam plik co `partpark-prototyp.html` w repozytorium (sprawdzone 2026-12-05 po wysłaniu zmian na GitHub: katalog ma trzy produkty). Recenzent otwiera link w przeglądarce, bez pobierania pliku. Adres bez nazwy pliku zwraca na razie błąd 404, więc do formularza wklej pełny adres.
 
 ## Pole 2 · Wzór i ścieżka (2949 z 3000 znaków)
 
@@ -142,7 +158,7 @@ Dysk Google i OneDrive zwykle nie uruchamiają pliku HTML w podglądzie. Recenze
 
 Ścieżki łączy tylko publikacja: klient widzi wyłącznie wersję sBoM i ceny opublikowane w sBoM Studio.
 
-## Pole 3 · Trzy poprawki (4567 z 5000 znaków)
+## Pole 3 · Trzy poprawki (4769 z 5000 znaków)
 
 Polecenia mają trzy części z treści zadania: co jest, co ma być, gdzie. Czwartą część z karty P3, jak sprawdzę, podaję pod każdym poleceniem jako wykonane sprawdzenie.
 
@@ -171,6 +187,8 @@ Po trzech poprawkach przeszedłem obie ścieżki jeszcze raz, razem z pobraniem 
 Po późniejszej zmianie układu (jeden ekran na etap) sprawdziłem trzy poprawki ponownie. Działają jak wyżej, z dwiema różnicami: „Do zapytania” otwiera ekran kroku 3 zamiast przewijać stronę, a licznik zapytania jest w nagłówku.
 
 Uwaga do numeracji: w poleceniach „ekran 4” to numer sprzed rozdzielenia ścieżek. Dziś to ekran K2 „Model serwisowy” na ścieżce klienta.
+
+Uwaga do danych: w wersji 12 prototypu nie ma już karuzeli, bo pilotaż nie obejmuje placów zabaw. Zdania o karuzeli opisują wersję, na której robiłem poprawki. Te same zachowania widać dziś na pompie.
 
 ## Pole 4 · Założenie do peer testu (1604 z 3000 znaków)
 

@@ -1,6 +1,6 @@
 # PR1 · Brief — odpowiedzi do czterech pól
 
-Pola 1–3 to dosłowne fragmenty [brief.md](../brief.md). Zdarzenie w części „Problem” jest przykładem; zamień je na prawdziwe zdarzenie z własnego brain dumpu. Listę zastąpień w polu 4 porównaj z własną transkrypcją.
+**Stan: oddane w kursie** (potwierdzone przez właściciela PartPark 2026-12-05). Pola 1–3 to fragmenty [brief.md](../brief.md) w brzmieniu z dnia oddania. Po oddaniu do części 4 briefu doszedł ekran „Instrukcje wymiany”; pole 2 poniżej pokazuje treść oddaną, bez tego ekranu.
 
 ## Pole 1 · Problem, użytkownik i wartość (1879 z 5000 znaków)
 
