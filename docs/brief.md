@@ -26,10 +26,11 @@ Prototyp pokazuje dwie osobne ścieżki, każdą na telefonie i na komputerze. P
 
 **Ścieżka klienta** (od pierwszego do ostatniego ekranu)
 
-- **Ekran K1 · Wybór produktu:** katalog kilku fikcyjnych produktów różnych producentów i branż (karuzela, huśtawka, wózek paletowy, krzesło obrotowe, pompa).
+- **Ekran K1 · Wybór produktu:** katalog kilku fikcyjnych produktów różnych producentów i branż (wózek paletowy, krzesło obrotowe, pompa; do wersji 11 prototypu także karuzela i huśtawka).
 - **Ekran K2 · Model serwisowy:** model można obracać w każdą stronę, przybliżać i rozstrzelić. Kliknięcie zaznacza część innym kolorem, a elementy zależne podświetlają się same. Można zaznaczyć dowolną liczbę części.
 - **Ekran K3 · Zapytanie ofertowe:** pozycje z indeksami, ilościami i cenami poglądowymi, pogrupowane po producentach, formularz danych i przycisk „Wyślij zapytanie ofertowe”.
 - **Ekran K4 · Potwierdzenie:** podgląd pliku PDF i XML zapytania dla każdego producenta, z możliwością pobrania.
+- **Ekran pomocniczy · Instrukcje wymiany:** dla każdej zaznaczonej części kroki wymiany, narzędzia, momenty dokręcenia i pozycje z kompletu. Otwiera się z paska kroków, poza numeracją K1–K4. Dopisany do briefu 2026-12-05, po oddaniu PR1.
 
 **Ścieżka producenta: moduł sBoM Studio** (dla właściciela produktu)
 
@@ -73,3 +74,22 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Moduł administratora ma ustawienia dotyczące MFA.
 - Dane są przechowywane w Unii Europejskiej.
 - Rodzaj serwera pocztowego podaje administrator producenta, największy plik STEP podaje producent, a treść zastrzeżenia cenowego ustala prawnik.
+
+**Ustalenia właściciela PartPark (2026-12-05):**
+
+- Kolejny etap to MVP z Supabase. Demo prototypu bez bazy działa na Vercel jako etap 0.
+- Na starcie MVP jest od jednego do trzech producentów, a największy ma do 20 produktów. Pilotaż nie obejmuje placów zabaw; pozostałe branże z prototypu zostają: intralogistyka, meble biurowe i pompy przemysłowe. Produkty placów zabaw są też usunięte z prototypu i z demo (wersja 12).
+- Konta, przypisania producentów i domyślne dane firmy (sześć pól formularza zapytania) wprowadza administrator PartPark w panelu Supabase. Klient może zmienić dane dla jednego zapytania.
+- Hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark.
+- Pierwsze hasło jest wysyłane na wcześniej zweryfikowany adres e-mail użytkownika.
+- Część zamienna bez ceny poglądowej blokuje publikację, tak jak część bez indeksu.
+- Po odrzuceniu wiadomości klient może pobrać pliki PDF i XML.
+- Wniosek o dostęp do produktów kolejnego producenta to e-mail do administratora PartPark.
+- Poczta: każdy producent ma własny serwer pocztowy i może go skonfigurować w module administratora, a w wersji demo używamy jednego testowego konta gmail.com: dla celów demonstracyjnych serwerem poczty jest gmail.com. W pierwszym wydaniu producent ustawia tylko adres BOK.
+- Claude AI wchodzi po MVP. Dostaje zdjęcia PNG oraz rysunki DWG zapisane jako PDF albo PNG. Pliku STEP aplikacja do Claude nie wysyła.
+- Plik STEP zamienia się na model w przeglądarce właściciela produktu. Import obsługuje pliki STEP do 20 MB. Pliki STEP do prób ma właściciel PartPark lokalnie.
+- Treść robocza zastrzeżenia cenowego obowiązuje w MVP i w wersji demo. Prawnik zatwierdza ją przed startem produkcyjnym.
+- Pierwsze wydanie to funkcje must-have ze SPEC.md, bez daty.
+- Instrukcje wymiany są w zakresie jako funkcja nice-to-have.
+- Ustawienia MFA w module administratora dają wybór drugiego składnika: kod na e-mail, kod SMS albo aplikacja Google Authenticator. W pierwszym wydaniu drugim składnikiem jest aplikacja uwierzytelniająca.
+- Ekran logowania ma być zaprojektowany według najlepszych praktyk cyberbezpieczeństwa.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Stan na | 2026-11-22 |
+| Stan na | 2026-12-05 |
 | Powiązane | [SPEC.md](../SPEC.md) · [brief.md](./brief.md), część 5 · [pr2-odpowiedzi.md](./kurs/pr2-odpowiedzi.md), pole 4 |
 
 Plik zbiera uwagi osób, które widziały albo testowały PartPark, i pokazuje, co z każdej uwagi wynikło. Każda zmiana w SPEC.md, która pochodzi z testu, ma tam dopisek z imionami osób testujących.
@@ -11,7 +11,8 @@ Plik zbiera uwagi osób, które widziały albo testowały PartPark, i pokazuje, 
 
 | Nr | Kiedy | Forma | Wersja | Osoby testujące | Uwagi | Stan |
 |---|---|---|---|---|---|---|
-| T1 | [DO USTALENIA: data spotkania — podaje właściciel PartPark] | Pokaz na żywo podczas cyklicznego spotkania | Pierwsza wersja prototypu | Ewa, Cezary | 1 o zachowaniu, 0 o wyglądzie | Wprowadzona: w prototypie bez wysyłki e-mail, w MVP jako must-have |
+| T1 | Listopad 2026, bez dokładnej daty | Pokaz na żywo podczas cyklicznego spotkania | Pierwsza wersja prototypu | Ewa, Cezary | 1 o zachowaniu, 0 o wyglądzie | Wprowadzona: w prototypie bez wysyłki e-mail, w MVP jako must-have |
+| T2 | Listopad 2026, bez dokładnej daty | Peer test: zadanie z wirnikiem pompy | Nie zapisano | Trzy osoby z kursu, bez imion | 0 o zachowaniu, 0 o wyglądzie | Bez zmian w SPEC.md |
 
 ## 2. T1 · Pokaz pierwszej wersji prototypu
 
@@ -35,7 +36,7 @@ Zapis w układzie formularza testera z karty P3:
 
 | Gdzie | Zmiana | Stan |
 |---|---|---|
-| Prototyp, wersja 11 | Krok 3 „Zapytanie” z przyciskiem „Wyślij zapytanie ofertowe” i krok 4 „Potwierdzenie” z podglądem i pobraniem plików PDF i XML | Jest. Prototyp nie wysyła e-maila: pliki można tylko pobrać |
+| Prototyp, wersja 12 | Krok 3 „Zapytanie” z przyciskiem „Wyślij zapytanie ofertowe” i krok 4 „Potwierdzenie” z podglądem i pobraniem plików PDF i XML | Jest. Prototyp nie wysyła e-maila: pliki można tylko pobrać |
 | SPEC.md, zakres | M5 Zapytanie ofertowe, M6 Wysyłka e-mailem do BOK producenta, M7 Potwierdzenie | Must-have, dopisek „dotyczy: Ewa, Cezary” |
 | SPEC.md, ekrany | K3 Zapytanie, K4 Potwierdzenie | Dopisek „dotyczy: Ewa, Cezary” |
 | SPEC.md, user stories | US5 Zapytanie ofertowe, US6 Wysyłka e-mailem i potwierdzenie | Dopisek „dotyczy: Ewa, Cezary” |
@@ -44,10 +45,34 @@ Zapis w układzie formularza testera z karty P3:
 
 - To był pokaz prowadzony przez autora, a nie test, w którym osoba sama przechodzi ścieżkę i mówi na głos.
 - Komentarz jest jeden i wspólny. Nie ma zapisu, w którym miejscu ktoś się zatrzymał.
-- [DO USTALENIA: czy Ewa i Cezary widzieli już wersję z zapytaniem ofertowym i co o niej powiedzieli — podaje właściciel PartPark]
+- Wersję z zapytaniem ofertowym pokazano Ewie i Cezaremu po teście T1, co właściciel PartPark potwierdził 2026-12-05. Ich uwag z tego pokazu nie zapisano.
 
-## 3. Czego testy jeszcze nie sprawdziły
+## 3. T2 · Peer test z zadaniem o wirniku pompy
 
-- **Założenie o użyteczności** (brief, część 5): klient bez podpowiedzi znajdzie i zaznaczy wskazaną część, zauważy komplet i zrozumie, że wysyła zapytanie, a ceny są poglądowe. Pokaz T1 tego nie sprawdza, bo nikt nie przechodził ścieżki sam.
-- **Założenie o technologii** (brief, część 5): model wczytuje się i daje się obsłużyć dotykiem na telefonie osoby testującej. Dotąd są tylko sprawdzenia w emulacji telefonu.
-- **Peer test w formule pięciu minut** (pr2-odpowiedzi.md, pole 4): zadanie z wirnikiem pompy, trzy osoby, zapis słowo w słowo. [DO USTALENIA: czy test się odbył i jakie są notatki — podaje właściciel PartPark]
+**Zadanie.** „Jesteś serwisantem, w pompie odśrodkowej uszkodził się wirnik: przygotuj i wyślij do producenta wszystko, czego potrzeba do jego wymiany.” Plan testu jest w `pr2-odpowiedzi.md`, pole 4.
+
+**Kto.** Trzy osoby z kursu, inne niż Ewa i Cezary. Imion nie zapisano.
+
+**Skąd ten zapis.** Z pamięci właściciela PartPark, podany 2026-12-05. Nie ma notatek słowo w słowo ani formularzy testera, a wersji prototypu nie zapisano.
+
+| Co miało pokazać, że założenie się nie potwierdziło | Wynik |
+|---|---|
+| Co najmniej dwie z trzech osób nie zaznaczą wirnika w ciągu dwóch minut | Wszystkie trzy osoby zaznaczyły wirnik w tym czasie |
+| Co najmniej dwie z trzech osób powiedzą, że kupiły albo zamówiły części w pokazanej cenie | Nikt tak nie powiedział |
+| Sygnał dodatkowy: tester nie wspomni o uszczelnieniu ani o komplecie | Większość zauważyła komplet |
+
+**Uwagi testerów.** Nie zgłosili niczego do zmiany. Żadna zmiana w SPEC.md nie pochodzi z tego testu.
+
+**Wniosek.** Założenie o użyteczności z briefu, część 5, nie zostało obalone według obu kryteriów.
+
+**Ograniczenia tego wyniku.**
+
+- Zapis powstał z pamięci, po czasie. Czasów nie mierzono na piśmie.
+- Nie wiadomo, w których miejscach testerzy się zawahali, bo nie ma zapisu ich słów.
+- Brak uwag może znaczyć, że prototyp nie sprawiał trudności, albo że uwag nie zanotowano.
+
+## 4. Czego testy jeszcze nie sprawdziły
+
+- **Założenie o technologii** (brief, część 5): model wczytuje się i daje się obsłużyć dotykiem na telefonie osoby testującej. Dotąd są tylko sprawdzenia w emulacji telefonu, a plan peer testu przewidywał komputer.
+
+Folder „Testy zespołowe” na dysku właściciela PartPark zawiera jego test cudzego prototypu. Nie dotyczy PartPark i nie jest częścią repozytorium.

@@ -1,0 +1,157 @@
+# PartPark — otwarte kwestie
+
+| | |
+|---|---|
+| Stan na | 2026-12-05, po serii pytań do właściciela PartPark i po wysłaniu zmian na GitHub |
+| Co się zmieniło | Z 51 pozycji z poprzedniej wersji listy właściciel rozstrzygnął wszystkie decyzje (Z1–Z19) i odpowiedział na pytania O1–O11. Po kolejnych odpowiedziach doszły: limit 20 MB dla plików STEP (O6), prototyp w wersji 12 bez placów zabaw (P1) i pierwsze hasło e-mailem (H3). Odpowiedzi są naniesione do `SPEC.md` 1.6 i pozostałych dokumentów |
+| Co zostało | 5 otwartych pozycji, 9 czynności po stronie właściciela, 11 założeń do sprawdzenia przed budową |
+
+Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U** uzupełnienie w dokumencie, **S** sprawdzenie techniczne.
+
+## 1. Co zostało otwarte
+
+| Nr | Kwestia | Kto | Kiedy potrzebne |
+|---|---|---|---|
+| H3 | Pierwsze hasło idzie e-mailem na zweryfikowany adres (Twoja decyzja). Zostają dwa pytania: jak adres jest weryfikowany przed wysyłką oraz czy hasło z wiadomości jest jednorazowe i użytkownik zmienia je przy pierwszym logowaniu. Tło jest pod tabelą | Ty | Przed budową logowania |
+| H1 | Hosting aplikacji MVP: czy Vercel, na którym działa demo | Ty | Przy starcie budowy |
+| H2 | Biblioteka interfejsu. Wcześniejszy szkic proponował React z TypeScript | Ty | Przy starcie budowy |
+| U5 | `DESIGN.md` ma już wzór ekranu logowania (6.14). Nie ma wzoru sekcji „Poczta”, a w starszych sekcjach nadal opisuje wyszukiwarkę i przełącznik perspektywy | Ja, na Twoje polecenie | Przed budową modułu administratora |
+| U13 | Przekierowanie ze strony głównej demo na prototyp (Z18). Żeby je napisać, potrzebuję ustawień projektu `partpark-prototype` w panelu Vercel: Root Directory, Output Directory, Build Command | Ty podajesz ustawienia, ja piszę plik | Przed podaniem krótkiego adresu komukolwiek |
+
+**Tło do H3.** Dwie rzeczy, które warto znać przed odpowiedzią:
+
+- Dokumentacja Supabase, sprawdzona 2026-12-05: wbudowane wiadomości logowania (potwierdzenie rejestracji, zaproszenie, link albo kod jednorazowy, reset hasła) zawierają link albo kod jednorazowy, a ich szablony nie mają zmiennej z hasłem. Wiadomość z hasłem wymaga więc własnej wysyłki. W projektach w chmurze Supabase wymóg potwierdzenia adresu e-mail jest domyślnie włączony. Wbudowana poczta ma limit 2 wiadomości na godzinę.
+- Zalecenia OWASP, które znam, nie porównane dziś z aktualnym tekstem: zamiast hasła w wiadomości wysyła się jednorazowy link z krótkim terminem ważności. Gdy hasło idzie e-mailem, to jako jednorazowe, z wymuszoną zmianą przy pierwszym logowaniu. Zaznaczam to, bo ekran logowania miał powstać według najlepszych praktyk cyberbezpieczeństwa (U5). Decyzja jest Twoja.
+
+## 2. Czynności po Twojej stronie
+
+Żadnej z nich nie wykonałem: zmieniają historię gita, usuwają pliki albo wymagają Twojego konta.
+
+1. **Wyrównaj folder roboczy z GitHubem.** Zmiany są już na GitHubie, a folder roboczy ma te same pliki, ale inną historię: dwa lokalne commity (pusty `c49ee21` i `86d0385` z „Testami zespołowymi”) oraz zmiany bez commita. Dwa polecenia ustawiają lokalną gałąź na stanie GitHuba i nie zmieniają plików na dysku:
+
+   ```powershell
+   cd C:\0.Projekt\PartPark
+   git fetch PartPark
+   git reset PartPark/main
+   ```
+
+   Po nich commit z „Testami zespołowymi” znika z lokalnej historii, a sam folder zostaje na dysku i jest pomijany przez `.gitignore`. `git status` pokaże jeszcze `docs/zalacznik-erp-api.md` jako plik nieśledzony: możesz go usunąć z dysku.
+2. **Usuń oba zagnieżdżone klony** (Z19): foldery `PartPark\` i `PartPark-demo\` w `C:\0.Projekt\PartPark\`. Pierwszy ma to samo co `Ynteres/PartParkPlatform`. Drugi ma niewysłany commit `68ed0ec` z tymi samymi zmianami, które są już na GitHubie, więc nic w nim nie przepada.
+3. **Przejrzyj sekcje 6 i 7 w `SPEC.md`.** Napisałem je z Twoich odpowiedzi; zdanie „Pasuje, bo…” w sekcji 7 pochodzi z wcześniejszego szkicu.
+4. **Vercel: odłącz projekt `my-parts`** (Z15) i podaj mi ustawienia projektu `partpark-prototype` (U13).
+5. **GitHub: zarchiwizuj `Ynteres/PartParkPlatform`**, jeśli nie ma do niczego służyć (Z14).
+6. **PR2: wklej pola do formularza kursu.** Pole 1 to pełny adres demo z `pr2-odpowiedzi.md`. Demo pokazuje już wersję 12.
+7. **Załóż testowe konto gmail.com** dla wersji demo, gdy zacznie się budowa wysyłki. Hasła nie zapisuj w repozytorium.
+8. **Pliki STEP trzymaj poza repozytorium.** Repozytorium jest publiczne, a pliki producenta mogą być poufne. Jeśli leżą w `C:\0.Projekt\PartPark\`, podaj nazwę folderu, a dopiszę go do `.gitignore`.
+9. **Ustal, z którego konta idą wysyłki.** Git na Twoim komputerze loguje się do GitHuba jako Jseretny-hub, a to konto nie ma prawa zapisu do `Ynteres/PartPark`: `git push` kończy się błędem 403. Albo dodaj Jseretny-hub jako współpracownika repozytorium, albo zaloguj gita jako Ynteres.
+
+## 3. Decyzje i odpowiedzi z 2026-12-05
+
+### Kierunek budowy i zakres
+
+| Nr | Kwestia | Odpowiedź |
+|---|---|---|
+| Z1 | Następny etap | MVP z Supabase. Demo prototypu bez bazy zostaje jako etap 0 |
+| Z4 | Wielkość katalogu na starcie | Od jednego do trzech producentów, do 20 produktów u największego. Wyszukiwarka zostaje poza zakresem |
+| Z3 | Gdzie powstają konta | W panelu Supabase. Ekran „Konta i uprawnienia” przechodzi do nice-to-have (N11) |
+| Z5 | Domyślne dane firmy | Sześć pól wpisuje administrator PartPark przy zakładaniu konta. Klient może je zmienić dla jednego zapytania |
+| Z7 | Utrata dostępu do konta | Hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark. Ekran logowania podaje, do kogo napisać |
+| Z6 | Część zamienna bez ceny | Blokuje publikację, tak jak część bez indeksu |
+| Z9 | Odrzucona wiadomość | Klient może pobrać pliki PDF i XML |
+| Z8 | Wniosek o dostęp do kolejnego producenta | E-mail do administratora PartPark, link w katalogu, bez zapisu w bazie |
+| Z10 | Claude AI | Po MVP. Dostaje zdjęcia PNG oraz rysunki DWG zapisane jako PDF albo PNG. Pliku STEP aplikacja do Claude nie wysyła |
+| Z11 | Termin MVP | Bez daty. Pierwsze wydanie to dokładnie M1–M12, a datę ustalisz po próbach technicznych |
+| — | Konwersja pliku STEP | W przeglądarce właściciela produktu, najpierw próba. Serwer konwersji tylko wtedy, gdy próba się nie powiedzie |
+| O5 | Poczta | Twoje słowa: „każdy producent ma własny serwer pocztowy, ma możliwość tego skonfigurowania w panelu administracyjnym producenta, ale na potrzeby wersji demo stosujemy jedno testowe konto email gmail.com” |
+| — | Sekcja „Poczta” w MVP | Sam adres BOK. Dane serwera są w MVP sekretem platformy, a własny serwer producenta przechodzi do nice-to-have (N10) |
+| O6 | Pliki STEP | Import obsługuje pliki STEP do 20 MB. Pliki do prób masz lokalnie, więc próba konwersji może iść od razu na nich |
+| O11 | Producenci i produkty w pilotażu | Bez placów zabaw, reszta zostaje: Producent B (wózek paletowy), Producent C (krzesło obrotowe) i Producent D (pompa odśrodkowa) |
+| P1 | Place zabaw w prototypie i demo | Usunięte w wersji 12 prototypu: Producent A, karuzela i huśtawka. Przykładowy model importu STEP też był z placu zabaw (bujak sprężynowy), więc zastąpił go wózek platformowy WP 300 Producenta B. Demo na Vercel pokazuje wersję 12 (sprawdzone 2026-12-05 po wysyłce) |
+| O5 | Serwer poczty | Dla celów demonstracyjnych przyjmujemy serwer poczty gmail.com |
+| N8 | Ustawienia MFA w module administratora | Wybór drugiego składnika: kod na e-mail, kod SMS albo Google Authenticator. W pierwszym wydaniu zostaje aplikacja uwierzytelniająca |
+| U5 | Ekran logowania | Wzór według najlepszych praktyk cyberbezpieczeństwa, zapisany w `DESIGN.md` 6.14 |
+| H3 | Pierwsze hasło | Twoje słowa: „hasło wysyłane jest na wcześniej zweryfikowany adres email”. Zapisane w `SPEC.md` (sekcja 2, M12, US11 K4) i w `DESIGN.md` 6.14. Dwa pytania pomocnicze są w części 1 |
+| O7 | Zastrzeżenie cenowe | Treść robocza zostaje w MVP i w wersji demo, jedna dla wszystkich producentów. Prawnik zatwierdza ją przed startem produkcyjnym |
+| Z12 | Ekran „Instrukcje” | Dopisany do briefu. W `SPEC.md` jest w nice-to-have (N9), zgodnie z regułą, że must-have to tylko główna ścieżka |
+
+### Kurs i testy
+
+| Nr | Kwestia | Odpowiedź |
+|---|---|---|
+| O3 | Peer test PartPark | Odbył się, bez notatek. Trzy osoby z kursu, inne niż Ewa i Cezary. Wszystkie zaznaczyły wirnik w dwie minuty, nikt nie mówił o zakupie, większość zauważyła komplet. Uwag do zmiany nie było |
+| O1 | Daty pokazu T1 i peer testu | Nie pamiętasz dokładnych dat. Zapisane: listopad 2026, bez dokładnej daty |
+| O2 | Czy Ewa i Cezary widzieli wersję z zapytaniem | Wykonane: wersja została im pokazana. Uwag z pokazu nie podałeś |
+| O4 | Folder „Testy zespołowe” | To Twój test cudzego prototypu, co wynika z dokumentu w folderze. PartPark testowały trzy inne osoby |
+| O8 | PR1 | Oddane |
+| O9 | PR2 | Nieoddane. W polu 1 idzie pełny adres demo na Vercel |
+
+### Repozytorium i porządki
+
+| Nr | Kwestia | Odpowiedź |
+|---|---|---|
+| Z2 | „Testy zespołowe” | Poza repozytorium. Na GitHub nie trafiły. Lokalny commit `86d0385` znika po wyrównaniu folderu roboczego (część 2, punkt 1) |
+| Z14 | Repozytorium dla kodu MVP | `Ynteres/PartPark`, nowy katalog obok `prototype/`. `PartParkPlatform` nie jest potrzebne |
+| Z19 | Zagnieżdżone klony | Usunąć oba |
+| Z18 | Adres demo | Przekierowanie ze strony głównej na prototyp |
+| Z15, O10 | Projekt Vercel `my-parts` | Niepotrzebny, do odłączenia |
+| Z13 | Licencja kodu i pozostałych dokumentów | Bez licencji, jak dziś. Wyjątkiem zostaje `DESIGN.md` na CC BY 4.0 |
+| Z16 | `specyfikacja.md` 2.4 | Archiwum z adnotacją na początku pliku |
+| Z17 | Załącznik ERP | Usunięty z repozytorium 2026-12-05 (commit `62caa8f`) |
+| — | Sekcje 6 i 7 `SPEC.md` | Pisze Claude, Ty przeglądasz |
+
+## 4. Stan uzupełnień w dokumentach
+
+| Nr | Co | Stan |
+|---|---|---|
+| U1 | `SPEC.md` §6 „Kierunek budowy” | Napisana. Czeka na Twój przegląd |
+| U2 | `SPEC.md` §7 „Wygląd” | Napisana. Czeka na Twój przegląd |
+| U3 | Oznaczenia `[DO USTALENIA]` w `SPEC.md` | Zostały 3: pytania pomocnicze do pierwszego hasła (H3) oraz hosting i biblioteka interfejsu w sekcji 6 (H1, H2) |
+| U4 | Reguła dla części bez ceny | Jest w M10 i w US9 K3 |
+| U5 | Wzory ekranów w `DESIGN.md` | Wzór ekranu logowania jest w sekcji 6.14. Sekcja „Poczta” czeka |
+| U6 | `wyniki-testow.md` | Dopisany test T2, zapis o dacie T1, o pokazaniu wersji z zapytaniem Ewie i Cezaremu oraz o „Testach zespołowych” |
+| U7 | PR1 i PR2 | PR1 oznaczone jako oddane. W PR2 jest adres demo i dwie zmienione pozycje tabeli zgodności |
+| U8 | `README.md` | Stan, adres demo, lista plików i wiersz o licencji |
+| U9 | `specyfikacja.md` | Adnotacja o archiwum na początku pliku |
+| U10 | Załącznik ERP | Odwołania usunięte z `README.md`, `DESIGN.md` i `specyfikacja.md`. Plik usunięty z repozytorium 2026-12-05 |
+| U11 | Link do prototypu | Adres demo jest w `SPEC.md`, `DESIGN.md`, `DESIGN-LICENSE.md`, `README.md` i `pr2-odpowiedzi.md` |
+| U12 | Repozytorium | `.gitignore` obejmuje „Testy zespołowe”. Zmiany wysłane 2026-12-05. Wyrównanie folderu roboczego jest po Twojej stronie |
+| U13 | Ustawienia wdrożenia demo | Czekają na dane z panelu Vercel |
+| U14 | Prototyp w wersji 12 | Zmienione: źródła, plik gotowy do otwarcia, trzy oczekiwania w testach i opisy w dokumentach. Zestawy testów „Ścieżki” i „Układ” kończą się wynikiem `ALL OK`. Zestaw „Formularz” w zwykłym uruchomieniu zatrzymał się w przeglądarce testowej na limicie 30 s ładowania strony przy trzecim oknie, tak samo na pliku wersji 11; ten sam test uruchomiony z osobną przeglądarką dla każdego okna kończy się wynikiem `ALL OK` w pięciu oknach. |
+
+Do briefu doszedł ekran „Instrukcje wymiany” w części 4 oraz lista ustaleń z 2026-12-05 w części 6.
+
+## 5. Do sprawdzenia przed budową
+
+S1, S2, S10 i S11 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych punktów nie potwierdziłem. S1, S2, S4–S6 i S9–S11 są też w `SPEC.md`, sekcja 6.
+
+| Nr | Co sprawdzić |
+|---|---|
+| S1 | Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. **Potwierdzone w dokumentacji:** poziom logowania jest w polu `aal` tokenu, a reguła dostępu może wymagać `aal2`. Zostaje próba w projekcie |
+| S2 | Supabase: limit czasu funkcji po stronie serwera i połączenia wychodzące do serwera poczty. **Z dokumentacji:** 150 sekund w planie darmowym, 400 sekund w płatnych; porty 25 i 587 są zablokowane, portu 465 dokumentacja nie wymienia. Wysyłka przez gmail.com wymaga próby na porcie 465 albo użycia API Gmail |
+| S3 | Claude AI: trafność szkicu modelu na rysunkach pilotażowych i warunki przetwarzania danych. Dotyczy dopiero N5 |
+| S4 | Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na Twoich plikach STEP |
+| S5 | Pliki XML i PDF zapytania tworzone po stronie serwera, z polskimi znakami w PDF |
+| S6 | Plan i limity Supabase dla ok. 500 kont i ok. 100 użytkowników dziennie |
+| S7 | Prototyp na prawdziwym telefonie. Dotąd była tylko emulacja, a peer test według planu odbywał się na komputerze |
+| S8 | Układ z czytnikiem ekranu. Nie był sprawdzany |
+| S9 | Gmail: logowanie konta technicznego hasłem aplikacji, dzienny limit wysyłki i zasady Google dla wiadomości wysyłanych przez program |
+| S10 | Drugi składnik z N8. **Z dokumentacji Supabase:** drugim składnikiem może być aplikacja uwierzytelniająca albo telefon (SMS, WhatsApp); telefon to płatny dodatek i wymaga dostawcy SMS. Kodu na e-mail jako drugiego składnika dokumentacja nie wymienia, więc wymagałby własnego rozwiązania |
+| S11 | Pierwsze hasło e-mailem. **Z dokumentacji Supabase:** wbudowane wiadomości logowania zawierają link albo kod jednorazowy, a szablony nie mają zmiennej z hasłem, więc wiadomość z hasłem wymaga własnej wysyłki. Wbudowana poczta ma limit 2 wiadomości na godzinę, a dokumentacja zaleca własny serwer SMTP |
+
+## 6. Stan repozytorium i demo
+
+Sprawdzone 2026-12-05.
+
+- **GitHub.** `Ynteres/PartPark`, gałąź `main`. Zmiany z 2026-12-05 są wysłane: osiem commitów wgranych przez stronę GitHub z konta Ynteres, od `a593872` (źródła prototypu) do commita z dokumentami w `docs/`. Przed nimi gałąź kończyła się na `7207b36`.
+- **Folder roboczy.** `C:\0.Projekt\PartPark\` ma te same pliki co GitHub, ale inną historię: dwa lokalne commity, których nie ma na GitHubie (pusty `c49ee21` i `86d0385` z „Testami zespołowymi”), oraz zmiany bez commita. Wyrównanie opisuje część 2, punkt 1.
+- **Demo.** Pod adresem `https://partpark-prototype.vercel.app/partpark-prototyp.html` działa prototyp w wersji 12: plik jest identyczny z `prototype\partpark-prototyp.html` w repozytorium, a katalog ma trzy produkty. Strona główna tego adresu zwraca błąd 404.
+- **Strona prototypu w Claude.** Też pokazuje wersję 11. Zaktualizuję ją na Twoje polecenie.
+- **Projekt Claude.** Dokumenty w projekcie mają te same zmiany. Plik `docs/zalacznik-erp-api.md` nadal w nim jest.
+
+## 7. Wcześniejsze ustalenia
+
+- Drugim składnikiem logowania jest aplikacja uwierzytelniająca.
+- Konta zakłada administrator PartPark. Klient widzi produkty tylko wskazanych producentów.
+- Dane są przechowywane w Unii Europejskiej.
+- `DESIGN.md` jest udostępniany na licencji CC BY 4.0.
+- Repozytorium `Ynteres/PartPark` jest publiczne, a dokumenty trafiły do niego bez zmiany imion i nazwiska.

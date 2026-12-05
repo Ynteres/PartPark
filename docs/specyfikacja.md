@@ -1,11 +1,13 @@
 # PartPark — specyfikacja aplikacji (MVP)
 
+> **Archiwum (2026-12-05).** To materiał źródłowy sprzed `SPEC.md`. Opisuje szerszy, wcześniejszy pomysł, w tym rolę gościa bez konta i inny stos technologiczny. Przy różnicach obowiązuje `SPEC.md`. Plik zostaje, bo zawiera opis formatów danych i pliku XML zapytania. Załącznik ERP, do którego odwołuje się ten plik, został usunięty z repozytorium.
+
 | | |
 |---|---|
 | Wersja | 2.4 (szkic do akceptacji): ergonomia interfejsu: każdy etap to jeden ekran, który mieści się w oknie na komputerze i telefonie, ze stałym paskiem kroków i paskiem akcji (M25, US-27, sekcja 3.4) |
 | Data | 2026-11-22 |
 | Autor | Jarosław Seretny / Claude |
-| Powiązane | [Prototyp](https://claude.ai/artifact/WcigZ593MGMhwZZYKV7qMv) · [brief.md](./brief.md) · [design.md](../DESIGN.md) · [zalacznik-erp-api.md](./zalacznik-erp-api.md) |
+| Powiązane | [Prototyp](https://claude.ai/artifact/WcigZ593MGMhwZZYKV7qMv) · [brief.md](./brief.md) · [design.md](../DESIGN.md) · `zalacznik-erp-api.md` (usunięty 2026-12-05) |
 
 Numeracja funkcji, ekranów i historii od wersji 2.0 zastępuje numerację z wersji 1.x.
 
@@ -139,7 +141,7 @@ Priorytety: **Must-have** blokuje start pilotażu. **Nice-to-have** wchodzi, je�
 | N3 | Wersja angielska i inne waluty | Rynki eksportowe |
 | N4 | Rejestr produktów klienta („Moje produkty”) z numerami seryjnymi | Szybsze ponowne zapytania |
 | N5 | Automatyczne rozpoznawanie części na obrazie PNG (segmentacja) | W MVP obszary zaznacza człowiek |
-| N6 | Integracja z ERP przez standard API JSON i mapowanie pól: import indeksów i cennika do Studio, przekazanie zapytania do ERP / CRM | Opis w [zalacznik-erp-api.md](./zalacznik-erp-api.md) |
+| N6 | Integracja z ERP przez standard API JSON i mapowanie pól: import indeksów i cennika do Studio, przekazanie zapytania do ERP / CRM | Opis w `zalacznik-erp-api.md` (usunięty 2026-12-05) |
 | N7 | Panel BOK: skrzynka zapytań, odpowiedź ofertą w systemie, statusy | W MVP BOK pracuje w poczcie |
 | N8 | Zdjęcie uszkodzenia dołączone do zapytania | Pomaga BOK zweryfikować dobór |
 | N9 | Instrukcje z ilustracjami generowanymi z modelu serwisowego | W MVP tekst i załącznik PDF |
@@ -860,7 +862,7 @@ PDF i XML niosą te same dane. PDF jest dla człowieka, XML do importu w systema
 
 ### 8.4 Integracja z systemami producenta
 
-W MVP producent pracuje bez integracji: pliki wgrywa w Studio, cennik importuje z CSV, a zapytania odbiera e-mailem. Moduł N6 dodaje standard API JSON z mapowaniem pól do dowolnego ERP: import indeksów i cennika oraz przekazanie zapytania do ERP lub CRM. Opis jest w [zalacznik-erp-api.md](./zalacznik-erp-api.md).
+W MVP producent pracuje bez integracji: pliki wgrywa w Studio, cennik importuje z CSV, a zapytania odbiera e-mailem. Moduł N6 dodaje standard API JSON z mapowaniem pól do dowolnego ERP: import indeksów i cennika oraz przekazanie zapytania do ERP lub CRM. Opis jest w `zalacznik-erp-api.md` (usunięty 2026-12-05).
 
 ## 9. Kierunek budowy
 
@@ -916,4 +918,4 @@ Prototyp jest jednym plikiem HTML z three.js, jsPDF i JSZip. Symuluje konwersję
 
 - [brief.md](./brief.md) — brief prototypu w pięciu częściach.
 - [design.md](../DESIGN.md) — system projektowy: tokeny, typografia, komponenty, zasady viewera i sBoM Studio.
-- [zalacznik-erp-api.md](./zalacznik-erp-api.md) — moduł opcjonalny: standard API JSON i mapowanie pól do ERP.
+- `zalacznik-erp-api.md` (usunięty 2026-12-05) — moduł opcjonalny: standard API JSON i mapowanie pól do ERP.
