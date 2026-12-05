@@ -4,7 +4,7 @@ const L=require('./lib.js');const file=process.argv[2]||L.FRAGMENT;let bad=0;con
  for(const vp of ['pc','pcL','tablet','phone','phoneS']){
   const narrow=!vp.startsWith('pc');
   const {p,click,go,pane,fit}=await L.open(b,file,vp);
-  await click('.pcard:nth-child(5)');await p.waitForTimeout(1500);
+  await click('[data-prod="pump"]');await p.waitForTimeout(1500);
   if(narrow)await pane('configurator','list');
   await click('.prow[data-pid="imp"]');await p.waitForTimeout(1000);
   await go('order');if(narrow)await pane('order','form');

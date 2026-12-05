@@ -53,7 +53,7 @@ const F=process.argv[2]||L.FRAGMENT,SA=process.argv[3]||L.STANDALONE;let bad=0;c
   await p.goto('file://'+path.resolve(SA));await p.waitForTimeout(3000);
   const c=async s=>{await p.evaluate(s=>document.querySelector(s).click(),s);await p.waitForTimeout(400)};
   const q=await p.evaluate(()=>({mode:document.compatMode,three:typeof THREE,scrollY:document.documentElement.scrollHeight-innerHeight,appH:Math.round(document.querySelector('.app').getBoundingClientRect().height),vh:innerHeight,thumbs:document.querySelectorAll('#pgrid img').length}));
-  ok(q.mode==='CSS1Compat'&&q.three==='object'&&q.scrollY<=0&&q.appH===q.vh&&q.thumbs===5,'standalone frame '+JSON.stringify(q));
+  ok(q.mode==='CSS1Compat'&&q.three==='object'&&q.scrollY<=0&&q.appH===q.vh&&q.thumbs===3,'standalone frame '+JSON.stringify(q));
   await c('[data-prod="pump"]');await p.waitForTimeout(1200);await p.evaluate(()=>{const b=document.querySelector('.subtabs[data-for="configurator"] [data-pane="list"]');if(b.getBoundingClientRect().width)b.click()});
   await c('.prow[data-pid="imp"]');await p.waitForTimeout(1200);await c('#actNext');await c('#actNext');await p.waitForTimeout(600);
   const t=await p.$eval('#mTitle',e=>e.textContent);const [dl]=await Promise.all([p.waitForEvent('download'),p.evaluate(()=>document.querySelector('#mZip').click())]);const zp=L.out('rfq-'+vp+'.zip');await dl.saveAs(zp);

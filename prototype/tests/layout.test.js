@@ -84,7 +84,7 @@ for(const vp of ['pc','pcL','phone','phoneS','tablet']){if(ONLY&&ONLY!==vp)conti
  await chk('S4 history','prices');
  // back to the client: selections kept, new product in the catalog, prices dated today
  await click('#mClient');f=await chk('client again');st=await state();ok(st.sel==='1','selection kept: '+st.sel);
- await go('products');ok(await p.$$eval('#pgrid .pcard',e=>e.length)===6,'published product in the catalog');
+ await go('products');ok(await p.$$eval('#pgrid .pcard',e=>e.length)===4,'published product in the catalog');
  console.log(T,'back as client | sel',st.sel,'|',f.now);
  await p.context().close()}
 // low window (phone held sideways): the frame gives way to normal page scrolling
