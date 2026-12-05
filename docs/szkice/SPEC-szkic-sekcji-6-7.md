@@ -1,5 +1,7 @@
 # SPEC.md — szkic sekcji 6 i 7 (2026-11-22)
 
+> **Zastąpiony 2026-12-05** przez sekcje 6 i 7 w `SPEC.md` 1.5. Zostaje jako zapis wcześniejszej propozycji.
+
 To treść sekcji 6 i 7 z wersji 1.0 pliku SPEC.md. W wersji 1.1 obie sekcje mają same nagłówki, bo uzupełnia je właściciel PartPark. Szkic zostaje jako materiał pomocniczy. Odwołania do US7, US10–US16 dotyczą numeracji z wersji 1.0.
 
 ## 6. Kierunek budowy
