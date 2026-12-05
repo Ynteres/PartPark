@@ -2396,12 +2396,10 @@ const I={
   wheel:{t:'Wymiana koła lub rolki',time:'20 min',crew:'1 osoba',tools:['Wybijak','Młotek','Szczypce do pierścieni osadczych'],torque:'—',steps:['Odciąż koło: podeprzyj lub obróć produkt.','Zdejmij pierścień osadczy albo wybij kołek sprężysty.','Wysuń oś i zdejmij zużyte koło.','Załóż nowe koło z łożyskami, wsuń oś.','Zabezpiecz oś nowym pierścieniem lub kołkiem z kompletu.','Sprawdź swobodny obrót.'],warn:'Koła po obu stronach wymieniaj parami, żeby produkt nie ściągał na bok.'},
   hyd:{t:'Wymiana pompy hydraulicznej',time:'60 min',crew:'1–2 osoby',tools:['Klucze 17 mm','Wybijak','Naczynie na olej'],torque:'M10 – 49 Nm',steps:['Opuść widły do końca i zabezpiecz wózek.','Odłącz dyszel i cięgno sterujące.','Wybij sworzeń i wyjmij pompę z ramy.','Zamontuj nową pompę z nowym sworzniem i śrubami.','Uzupełnij olej HLP 46 do korka kontrolnego.','Odpowietrz układ: 10–15 ruchów dyszla z dźwignią w pozycji opuszczania.'],warn:'Zużyty olej hydrauliczny jest odpadem niebezpiecznym. Oddaj go do utylizacji.'},
   gas:{t:'Wymiana siłownika gazowego lub podstawy',time:'15 min',crew:'1 osoba',tools:['Młotek gumowy','Klucz do rur lub ściągacz stożka'],torque:'—',steps:['Odwróć krzesło i zdejmij podstawę, uderzając młotkiem gumowym przy stożku.','Wybij siłownik z mechanizmu ściągaczem lub obrotem klucza.','Wsuń nowy siłownik w podstawę, załóż osłonę teleskopową.','Nałóż mechanizm z siedziskiem na stożek siłownika.','Usiądź na krześle, aby stożki się zakleszczyły, i sprawdź regulację.'],warn:'Nie rozbieraj i nie przewiercaj siłownika gazowego. Jest pod ciśnieniem.'},
-  link:{t:'Wymiana zawiesia, łańcucha lub siedziska',time:'30 min',crew:'1–2 osoby',tools:['Drabina','Klucz 17 mm','Miara'],torque:'M10 – 49 Nm',steps:['Rozepnij ogniwa łączące lub szakle.','Zdejmij zużyty element.','Zamontuj nowy element z nowymi ogniwami z kompletu.','Zakręć ogniwa do oporu i zabezpiecz gwint klejem.','Sprawdź prześwit nad nawierzchnią i równe zawieszenie.'],warn:'Ogniwa łączące są jednorazowe. Po demontażu zawsze użyj nowych.'},
-  spring:{t:'Wymiana sprężyny',time:'60 min',crew:'2 osoby',tools:['Klucze 19 mm','Klucz dynamometryczny','Szczotka druciana'],torque:'M12 – 85 Nm',steps:['Wyłącz produkt z użytkowania.','Odkręć korpus od płyty górnej sprężyny.','Odkręć sprężynę od płyty montażowej.','Oczyść płytę i sprawdź gwinty kotew.','Zamontuj nową sprężynę z nowymi śrubami i podkładkami.','Przykręć korpus i dokręć momentem z tabeli.'],warn:'Sprężyna jest elementem bezpieczeństwa. Nie spawaj jej i nie skracaj.'},
 };
 
 /* ---------- 3D primitives ---------- */
-const C={steel:'#A6B0B6',dark:'#5E676D',green:'#3C9A6B',blue:'#2F6DB5',yellow:'#F0B429',wood:'#B5875A',rubber:'#34393D',slate:'#3A4A5C',concrete:'#B9B6AE',inox:'#D5DBDF'};
+const C={steel:'#A6B0B6',dark:'#5E676D',green:'#3C9A6B',blue:'#2F6DB5',yellow:'#F0B429',wood:'#B5875A',rubber:'#34393D',slate:'#3A4A5C',inox:'#D5DBDF'};
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.55,metalness:.12});
 function M(g,c,x=0,y=0,z=0){const m=new THREE.Mesh(g,mat(c));m.position.set(x,y,z);return m}
@@ -2410,63 +2408,17 @@ const cyl=(rt,rb,h,c,x,y,z,s=28)=>M(new THREE.CylinderGeometry(rt,rb,h,s),c,x,y,
 const cylX=(rl,rr,h,c,x,y,z)=>{const m=cyl(rl,rr,h,c,x,y,z,32);m.rotation.z=Math.PI/2;return m};   // axis along X; rl = radius at -X end
 const cylZ=(r,h,c,x,y,z)=>{const m=cyl(r,r,h,c,x,y,z,28);m.rotation.x=Math.PI/2;return m};
 function rod(a,b,r,c){const d=b.clone().sub(a),L=d.length();const m=M(new THREE.CylinderGeometry(r,r,L,16),c);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return m}
-function helixGeo(r,h,n,y0,seg,tr){const c=new THREE.Curve();c.getPoint=(t,o=new THREE.Vector3())=>{const a=t*n*Math.PI*2;return o.set(Math.cos(a)*r,y0+t*h,Math.sin(a)*r)};return new THREE.TubeGeometry(c,seg,tr,8,false)}
 
 /* ---------- producers and products (demo data) ---------- */
 // part: s = review status (a approved spare part, p proposed by the automat, n not a spare part); c = confidence; w = reason
 // kit entries: [key, qtyPerPart, required]; key "@id" points at another element of the same model
 const PRODUCERS={
-  play:{name:'Producent A',ind:'Place zabaw',bok:'bok@producent-a.example'},
   pal:{name:'Producent B',ind:'Intralogistyka',bok:'bok@producent-b.example'},
   sed:{name:'Producent C',ind:'Meble biurowe',bok:'bok@producent-c.example'},
   hyd:{name:'Producent D',ind:'Pompy przemysłowe',bok:'bok@producent-d.example'},
   own:{name:'Twoja firma',ind:'Import własny',bok:'bok@twojafirma.example'},
 };
-const four=fn=>[1,2,3,4].map(fn);
 const PRODUCTS=[
- {id:'orbit',name:'Karuzela tarczowa Orbit',code:'KR-0110',pr:'play',src:'STEP AP242',v:3,date:'2026-11-10',
-  parts:[
-   {id:'plat',g:'Konstrukcja ruchoma',name:'Tarcza platformy Ø2000, blacha ryflowana',idx:'KR-0110-01',price:2890,ins:'bolted',ex:[0,.95,0],kit:[['boltM10',8,1],['nutM10',8,1],['washM10',16,1],['grip',4,0]]},
-   {id:'bear',g:'Konstrukcja ruchoma',name:'Łożysko główne 6208-2RS w obudowie',idx:'KR-0110-02',price:412,ins:'bearing',ex:[0,.3,0],kit:[['grease',1,1],['seal40',2,1],['boltM10',4,1],['nutM10',4,1],['circlip',1,1],['loctite',1,0]]},
-   {id:'ring',g:'Konstrukcja ruchoma',name:'Pierścień uchwytów Ø1100 ze szprychami',idx:'KR-0110-04',price:640,ins:'bolted',ex:[0,1.8,0],kit:[['boltM8',4,1],['nutM8',4,1],['capM8',4,1]]},
-   ...four(i=>({id:'hp'+i,g:'Uchwyty i siedziska',name:'Słupek uchwytu #'+i,idx:'KR-0110-05',price:145,ins:'bolted',ex:[Math.cos(Math.PI/4+(i-1)*Math.PI/2)*.15,1.3,Math.sin(Math.PI/4+(i-1)*Math.PI/2)*.15],kit:[['boltM8',2,1],['nutM8',2,1],['capM8',2,0]]})),
-   {id:'seat1',g:'Uchwyty i siedziska',name:'Siedzisko HPL #1',idx:'KR-0110-06',price:260,ins:'bolted',ex:[.25,1.15,0],kit:[['boltM8',4,1],['nutM8',4,1],['capM8',4,0]]},
-   {id:'seat2',g:'Uchwyty i siedziska',name:'Siedzisko HPL #2',idx:'KR-0110-06',price:260,ins:'bolted',ex:[-.25,1.15,0],kit:[['boltM8',4,1],['nutM8',4,1],['capM8',4,0]]},
-   {id:'post',g:'Konstrukcja stała',name:'Kolumna centralna Ø114',idx:'KR-0110-03',price:980,ins:'struct',ex:[0,0,0],kit:[['boltM12',4,1],['nutM12',4,1],['washM12',8,1],['@bear',1,0]]},
-   {id:'cover',g:'Konstrukcja stała',name:'Osłona węzła łożyskowego',idx:'KR-0110-07',price:118,ins:'bolted',ex:[0,.12,0],kit:[['boltM8',3,1],['capM8',3,0]],s:'p',c:.78,w:'Osłona mocowana trzema śrubami, narażona na uszkodzenia mechaniczne.'},
-   {id:'anchor',g:'Konstrukcja stała',name:'Płyta kotwiąca z kotwami',idx:'KR-0110-08',price:540,ins:'struct',ex:[0,0,0],kit:[['anchor',4,1],['concrete',2,1]],s:'n',c:.9,w:'Element fundamentu. Wymiana tylko razem z całym urządzeniem.'},
-  ],
-  build(a){
-   a.add('anchor',box(.72,.05,.72,C.concrete,0,.025,0));
-   for(const [x,z] of [[.28,.28],[-.28,.28],[.28,-.28],[-.28,-.28]])a.add('anchor',cyl(.022,.022,.07,C.dark,x,.07,z,10));
-   a.add('post',cyl(.057,.057,1.15,C.steel,0,.62,0));a.add('post',M(new THREE.SphereGeometry(.075,20,14),C.green,0,1.2,0));
-   a.add('cover',cyl(.2,.28,.12,C.yellow,0,.11,0));
-   a.add('bear',cyl(.15,.15,.1,C.dark,0,.23,0));a.add('bear',M(new THREE.TorusGeometry(.15,.02,10,30),C.steel,0,.23,0)).rotation.x=Math.PI/2;
-   a.add('plat',cyl(1,1,.05,C.blue,0,.305,0,64));
-   for(let i=0;i<4;i++){const an=Math.PI/4+i*Math.PI/2,x=Math.cos(an)*.55,z=Math.sin(an)*.55;a.add('hp'+(i+1),rod(V(x,.33,z),V(x,.96,z),.026,C.green))}
-   a.add('ring',M(new THREE.TorusGeometry(.55,.028,12,64),C.green,0,.96,0)).rotation.x=Math.PI/2;
-   for(let i=0;i<4;i++){const an=i*Math.PI/2;a.add('ring',rod(V(0,.96,0),V(Math.cos(an)*.55,.96,Math.sin(an)*.55),.02,C.green))}
-   [0,Math.PI].forEach((an,i)=>{const g=new THREE.Group();g.add(box(.4,.05,.44,C.yellow,0,.53,0));g.add(box(.05,.2,.32,C.dark,0,.42,0));g.add(box(.04,.3,.44,C.yellow,.2,.72,0));g.position.set(Math.cos(an)*.78,0,Math.sin(an)*.78);g.rotation.y=-an;a.add('seat'+(i+1),g)});
-  }},
- {id:'duo',name:'Huśtawka podwójna Duo',code:'HS-0220',pr:'play',src:'STEP AP242',v:5,date:'2026-10-28',
-  parts:[
-   {id:'beam',g:'Rama',name:'Belka poprzeczna Ø89 L=3300',idx:'HS-0220-01',price:1190,ins:'struct',kit:[['boltM12',4,1],['nutM12',4,1],['washM12',8,1]]},
-   {id:'legL',g:'Rama',name:'Rama boczna A, lewa',idx:'HS-0220-02',price:1480,ins:'struct',kit:[['anchor',2,1],['concrete',2,1],['boltM12',2,1],['nutM12',2,1]]},
-   {id:'legR',g:'Rama',name:'Rama boczna A, prawa',idx:'HS-0220-02',price:1480,ins:'struct',kit:[['anchor',2,1],['concrete',2,1],['boltM12',2,1],['nutM12',2,1]]},
-   ...four(i=>({id:'h'+i,g:'Zawiesia',name:'Zawiesie łożyskowe #'+i,idx:'HS-0220-03',price:186,ins:'bearing',kit:[['bush',2,1],['boltM10',2,1],['nutM10',2,1],['shackle',1,1],['grease',1,0]]})),
-   {id:'ch1',g:'Siedziska',name:'Komplet łańcuchów w osłonie PVC, stanowisko 1',idx:'HS-0220-04',price:320,ins:'link',kit:[['shackle',2,1],['link',2,1],['loctite',1,0]]},
-   {id:'ch2',g:'Siedziska',name:'Komplet łańcuchów w osłonie PVC, stanowisko 2',idx:'HS-0220-04',price:320,ins:'link',kit:[['shackle',2,1],['link',2,1],['loctite',1,0]]},
-   {id:'seat1',g:'Siedziska',name:'Siedzisko płaskie gumowe',idx:'HS-0220-05',price:210,ins:'link',kit:[['link',2,1],['@ch1',1,0]]},
-   {id:'seat2',g:'Siedziska',name:'Siedzisko kubełkowe dla maluchów',idx:'HS-0220-06',price:340,ins:'link',kit:[['link',4,1],['@ch2',1,0]]},
-  ],
-  build(a){
-   for(const [s,id] of [[-1.55,'legL'],[1.55,'legR']]){a.add(id,rod(V(s,0,-.95),V(s,2.26,0),.045,C.green));a.add(id,rod(V(s,0,.95),V(s,2.26,0),.045,C.green));a.add(id,rod(V(s,.9,-.57),V(s,.9,.57),.03,C.green))}
-   a.add('beam',rod(V(-1.68,2.29,0),V(1.68,2.29,0),.045,C.green));
-   [-1,-.55,.55,1].forEach((x,i)=>a.add('h'+(i+1),box(.1,.12,.1,C.dark,x,2.18,0)));
-   for(const [x,id,yb] of [[-1,'ch1',.5],[-.55,'ch1',.5],[.55,'ch2',.6],[1,'ch2',.6]])a.add(id,rod(V(x,2.12,0),V(x,yb,0),.014,C.slate));
-   a.add('seat1',box(.52,.045,.18,C.rubber,-.775,.48,0));
-   const cr=new THREE.Group();cr.add(box(.46,.05,.36,C.rubber,0,0,0));cr.add(box(.46,.22,.04,C.rubber,0,.11,.17));cr.add(box(.46,.22,.04,C.rubber,0,.11,-.17));cr.add(box(.04,.22,.36,C.slate,.22,.11,0));cr.add(box(.04,.22,.36,C.slate,-.22,.11,0));cr.position.set(.775,.5,0);a.add('seat2',cr);
-  }},
  {id:'pal',name:'Wózek paletowy ręczny PT 2500',code:'PT-2500',pr:'pal',src:'STEP AP214',v:2,date:'2026-11-03',
   parts:[
    {id:'pump',g:'Hydraulika',name:'Pompa hydrauliczna kompletna',idx:'PT-2500-02',price:1240,ins:'hyd',ex:[-.15,.3,0],kit:[['hydoil',1,1],['pin',1,1],['boltM10',2,1]]},
@@ -2539,24 +2491,24 @@ const PRODUCTS=[
    a.add('casing',cyl(.05,.05,.2,C.green,.365,Y+.27,.09));a.add('casing',cyl(.085,.085,.02,C.green,.365,Y+.38,.09));
   }},
  // hidden until "imported" from STEP in sBoM Studio
- {id:'hop',name:'Bujak sprężynowy Konik',code:'BJ-0310',pr:'play',src:'STEP',hidden:true,
+ {id:'cart',name:'Wózek platformowy WP 300',code:'WP-0300',pr:'pal',src:'STEP',hidden:true,
   parts:[
-   {id:'spring',g:'Zawieszenie',name:'Sprężyna stalowa Ø200 z płytą górną',idx:'BJ-0310-02',price:690,ins:'spring',kit:[['boltM12',8,1],['nutM12',8,1],['washM12',16,1],['loctite',1,0]],s:'p',c:.94,w:'Element sprężysty pracujący zmęczeniowo.'},
-   {id:'body',g:'Korpus',name:'Korpus HPL 19 mm, profil konika',idx:'BJ-0310-03',price:890,ins:'bolted',kit:[['boltM10',6,1],['nutM10',6,1],['washM10',12,1]],s:'p',c:.81,w:'Panel narażony na uszkodzenia mechaniczne.'},
-   {id:'seat',g:'Korpus',name:'Siedzisko z tworzywa',idx:'BJ-0310-06',price:150,ins:'bolted',kit:[['boltM8',4,1],['nutM8',4,1]],s:'p',c:.77,w:'Element przykręcany, kontakt z użytkownikiem.'},
-   {id:'handle',g:'Uchwyty',name:'Uchwyt rączki (para)',idx:'BJ-0310-04',price:95,ins:'bolted',kit:[['boltM8',2,1],['capM8',2,1]],s:'p',c:.9,w:'Uchwyt: element kontaktu z użytkownikiem.'},
-   {id:'foot',g:'Uchwyty',name:'Podnóżek (para)',idx:'BJ-0310-05',price:85,ins:'bolted',kit:[['boltM8',2,1],['capM8',2,1]],s:'p',c:.86,w:'Element obciążany punktowo.'},
-   {id:'base',g:'Zawieszenie',name:'Płyta montażowa z kotwami',idx:'BJ-0310-01',price:220,ins:'struct',kit:[['anchor',4,1]],s:'n',c:.88,w:'Element fundamentu, nie podlega zużyciu.'},
+   {id:'wfix',g:'Układ jezdny',name:'Zestaw kołowy stały Ø160 (para)',idx:'WP-0300-02',price:138,ins:'bolted',kit:[['boltM8',8,1],['nutM8',8,1]],s:'p',c:.94,w:'Koło: element toczny, zużywa się w eksploatacji.'},
+   {id:'wsw',g:'Układ jezdny',name:'Zestaw kołowy skrętny Ø160 z hamulcem (para)',idx:'WP-0300-03',price:196,ins:'bolted',kit:[['boltM8',8,1],['nutM8',8,1],['grease',1,0]],s:'p',c:.9,w:'Koło skrętne z hamulcem: element toczny i cierny.'},
+   {id:'handle',g:'Poręcz',name:'Poręcz składana Ø32',idx:'WP-0300-04',price:240,ins:'bolted',kit:[['boltM10',2,1],['nutM10',2,1],['washM10',4,1]],s:'p',c:.86,w:'Element składany, narażony na uszkodzenia mechaniczne.'},
+   {id:'lock',g:'Poręcz',name:'Zatrzask poręczy (para)',idx:'WP-0300-05',price:64,ins:'bolted',kit:[['boltM6',4,1]],s:'p',c:.81,w:'Mechanizm ruchomy ze sprężyną.'},
+   {id:'bump',g:'Platforma',name:'Odbojnik narożny gumowy (komplet 4 szt.)',idx:'WP-0300-06',price:72,ins:'bolted',kit:[['boltM6',8,1]],s:'p',c:.77,w:'Element przykręcany, przyjmuje uderzenia.'},
+   {id:'deck',g:'Platforma',name:'Rama platformy 900×600, spawana',idx:'WP-0300-01',price:620,ins:'struct',kit:[['boltM10',4,1]],s:'n',c:.88,w:'Element nośny spawany, nie podlega zużyciu.'},
   ],
   build(a){
-   a.add('base',cyl(.24,.24,.03,C.dark,0,.015,0,32));
-   a.add('spring',M(helixGeo(.1,.5,7,.04,260,.019),C.green));a.add('spring',cyl(.13,.13,.025,C.dark,0,.555,0));
-   const sh=new THREE.Shape();[[-.4,0],[.32,0],[.36,.16],[.44,.34],[.5,.56],[.4,.62],[.3,.52],[.24,.3],[-.2,.3],[-.34,.46],[-.46,.42],[-.4,.22]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));sh.closePath();
-   const eg=new THREE.ExtrudeGeometry(sh,{depth:.04,bevelEnabled:true,bevelThickness:.006,bevelSize:.006,bevelSegments:2});eg.translate(0,0,-.02);
-   a.add('body',M(eg,C.yellow,0,.57,0));
-   a.add('seat',box(.3,.05,.24,C.blue,-.02,.895,0));
-   a.add('handle',rod(V(.36,1.04,-.17),V(.36,1.04,.17),.018,C.steel));
-   a.add('foot',rod(V(.12,.66,-.2),V(.12,.66,.2),.018,C.steel));
+   a.add('deck',box(.9,.04,.6,C.blue,0,.2,0));
+   for(const z of [.26,-.26])a.add('deck',box(.86,.03,.04,C.dark,0,.165,z));
+   for(const z of [.21,-.21]){a.add('wfix',cylZ(.08,.045,C.rubber,-.3,.08,z));a.add('wfix',box(.11,.02,.09,C.steel,-.3,.17,z))}
+   for(const z of [.21,-.21]){a.add('wsw',cylZ(.08,.045,C.rubber,.28,.08,z));a.add('wsw',box(.11,.02,.09,C.steel,.3,.17,z));a.add('wsw',box(.05,.02,.035,C.yellow,.37,.13,z))}
+   for(const z of [.26,-.26])a.add('handle',rod(V(.42,.24,z),V(.42,.94,z),.016,C.steel));
+   a.add('handle',rod(V(.42,.94,-.26),V(.42,.94,.26),.016,C.steel));
+   for(const z of [.26,-.26])a.add('lock',box(.05,.06,.05,C.yellow,.42,.25,z));
+   for(const [x,z] of [[.44,.29],[-.44,.29],[.44,-.29],[-.44,-.29]])a.add('bump',box(.05,.05,.05,C.rubber,x,.2,z));
   }},
 ];
 const P=Object.fromEntries(PRODUCTS.map(p=>[p.id,p]));
@@ -2564,7 +2516,7 @@ const snap=parts=>JSON.parse(JSON.stringify(parts));
 PRODUCTS.forEach(p=>{p.parts.forEach(x=>{x.s=x.s||'a'});p.dirty=0;p.pub=p.v?{v:p.v,date:p.date,parts:snap(p.parts)}:null});
 
 /* ---------- state ---------- */
-const S={prod:'orbit',mode:'client',last:null,barOpen:false,sel:new Map(),cat:'Wszystkie',q:'',hover:null,explode:false,exAmt:1,isolate:false,orderView:'parts',openKits:new Set(),edit:null,sfilter:'all',tool:false,pq:'',pf:'all',pOpen:new Set(),imp:null,step:{client:'products',studio:'studio'},pane:{configurator:'model',order:'items',studio:'repo'},docsBack:null,pubDone:null,sentSig:''};
+const S={prod:'pal',mode:'client',last:null,barOpen:false,sel:new Map(),cat:'Wszystkie',q:'',hover:null,explode:false,exAmt:1,isolate:false,orderView:'parts',openKits:new Set(),edit:null,sfilter:'all',tool:false,pq:'',pf:'all',pOpen:new Set(),imp:null,step:{client:'products',studio:'studio'},pane:{configurator:'model',order:'items',studio:'repo'},docsBack:null,pubDone:null,sentSig:''};
 const key=(p,id)=>p+':'+id;
 const pubPart=(prod,id)=>prod.pub?prod.pub.parts.find(x=>x.id===id&&x.s==='a')||null:null;
 const pubParts=prod=>prod.pub?prod.pub.parts.filter(x=>x.s==='a'):[];
@@ -3041,13 +2993,13 @@ const impLog=$('#impLog');
 function logSteps(steps,done){impLog.hidden=false;impLog.innerHTML='';steps.forEach((t,i)=>setTimeout(()=>{impLog.insertAdjacentHTML('beforeend',`<li>${t}</li>`);if(i===steps.length-1)done()},reduce?0:420*(i+1)))}
 function importStep(name,size){
   if(!HAS3||!ready){showToast('Import wymaga działającego podglądu 3D.');return}
-  const prod=P.hop;
-  if(!prod.hidden){showToast('Model przykładowy jest już w repozytorium.','Otwórz',()=>openStudio('hop'));return}
+  const prod=P.cart;
+  if(!prod.hidden){showToast('Model przykładowy jest już w repozytorium.','Otwórz',()=>openStudio('cart'));return}
   const tmp=buildModel(prod);let tri=0,mesh=0;tmp.root.traverse(o=>{if(o.isMesh){mesh++;const g=o.geometry;tri+=(g.index?g.index.count:g.attributes.position.count)/3}});
   const prop=prod.parts.filter(x=>x.s==='p').length;
   logSteps([`Wczytano plik <b>${esc(name)}</b>${size?' ('+size+')':''}. Pokaz na modelu przykładowym.`,`Struktura złożenia: ${prod.parts.length} komponentów, ${mesh} brył.`,`Teselacja i uproszczenie: ${Math.round(tri).toLocaleString('pl-PL')} trójkątów w modelu serwisowym.`,'Zapis: model.glb (metadane w extras węzłów) + sbom.json + pricelist.json.',`Automat zaproponował ${prop} części zamiennych z kompletami. Czekają na przegląd człowieka.`],()=>{
     prod.hidden=false;prod.src='STEP: '+name;makeThumb(prod);refresh();
-    impLog.insertAdjacentHTML('beforeend','<li class="done"><button class="btn sm primary" data-open="hop">Otwórz w sBoM Studio</button></li>')});
+    impLog.insertAdjacentHTML('beforeend','<li class="done"><button class="btn sm primary" data-open="cart">Otwórz w sBoM Studio</button></li>')});
 }
 let pngN=0;
 function importImage(src,name,auto){
@@ -3069,7 +3021,7 @@ $('#bStep').onclick=()=>$('#fStep').click();$('#bPng').onclick=()=>$('#fPng').cl
 $('#fStep').addEventListener('change',e=>{const f=e.target.files[0];if(f)importStep(f.name,kb(f.size));e.target.value=''});
 $('#fPng').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(!/^image\/(png|jpeg)$/.test(f.type)){showToast('Wybierz plik PNG lub JPG.');return}
   const rd=new FileReader();rd.onload=()=>importImage(rd.result,f.name,null);rd.readAsDataURL(f);e.target.value=''});
-$('#demoStep').onclick=()=>importStep('bujak-sprezynowy.step','');
+$('#demoStep').onclick=()=>importStep('wozek-platformowy.step','');
 $('#demoPng').onclick=()=>{
   if(!HAS3||!ready){showToast('Import wymaga działającego podglądu 3D.');return}
   const ex=PRODUCTS.find(p=>p.flat&&p.pr==='pal');if(ex){showToast('Przykładowy rysunek jest już w repozytorium.','Otwórz',()=>openStudio(ex.id));return}

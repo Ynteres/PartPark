@@ -4,6 +4,8 @@ Klikalny prototyp obu ścieżek: klienta i modułu sBoM Studio. To jeden plik HT
 
 Zakres prototypu opisuje [docs/brief.md](../docs/brief.md), a wygląd [DESIGN.md](../DESIGN.md).
 
+Dane w wersji 12: trzech producentów (B, C, D) i trzy produkty w katalogu, czyli wózek paletowy, krzesło obrotowe i pompa odśrodkowa. Czwarty produkt, wózek platformowy, pojawia się po kliknięciu „Użyj przykładowego STEP”. Produktów placów zabaw prototyp nie ma od wersji 12.
+
 ## Pliki
 
 | Plik | Co zawiera |
@@ -51,6 +53,8 @@ npm run test:form                 # tylko jeden zestaw
 | Układ | `tests/layout.test.js` | Na każdym ekranie obu ścieżek: strona się nie przewija, pasek kroków i pasek akcji są w oknie, pasek kroków pokazuje właściwy krok | ok. 6 min |
 
 Każdy zestaw kończy się wierszem `ALL OK` albo `FAILED` z liczbą błędów i kodem wyjścia różnym od zera. Czasy zmierzono w przeglądarce z programowym WebGL, na komputerze z kartą graficzną mogą być krótsze.
+
+Znane ograniczenie (zaobserwowane 2026-12-05 w przeglądarce z programowym WebGL): zestaw „Formularz” potrafi zatrzymać się z błędem `page.setContent: Timeout 30000ms`, gdy otwiera trzecie okno w tej samej przeglądarce. Dzieje się tak również na pliku wersji 11, a ten sam test z osobną przeglądarką dla każdego okna kończy się wynikiem `ALL OK`. To błąd uruchomienia, nie wynik sprawdzenia formularza.
 
 Jak to działa:
 
