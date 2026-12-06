@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { Alert, Brand } from '../ui'
+import { Client } from './Client'
 
 type Role = 'klient' | 'producent' | 'administrator'
 type Product = { id: string; code: string; name: string; producers: { name: string } | null }
@@ -18,7 +19,8 @@ async function load(userId: string): Promise<Data> {
   const profile = await supabase.from('profiles').select('role').eq('user_id', userId).maybeSingle()
   if (profile.error) throw profile.error
   const role = (profile.data?.role as Role | undefined) ?? null
-  if (!role) return { role: null, products: [], accounts: null }
+  // Klient ma własną ścieżkę (Client.tsx), która sama pobiera katalog.
+  if (!role || role === 'klient') return { role, products: [], accounts: null }
 
   const products = await supabase.from('products').select('id, code, name, producers(name)').order('name')
   if (products.error) throw products.error
@@ -67,18 +69,31 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
   const role = data?.role ?? null
   const producer = role === 'producent' ? data?.products[0]?.producers?.name : null
 
+  const header = (
+    <header className="hdr">
+      <Brand />
+      <span className="who">
+        {role && <b>{ROLE_LABEL[role]}</b>}
+        <span>{email}</span>
+      </span>
+      <button type="button" className="secondary" onClick={onSignOut}>
+        Wyloguj
+      </button>
+    </header>
+  )
+
+  if (role === 'klient') {
+    return (
+      <div className="app fit">
+        {header}
+        <Client />
+      </div>
+    )
+  }
+
   return (
     <div className="app">
-      <header className="hdr">
-        <Brand />
-        <span className="who">
-          {role && <b>{ROLE_LABEL[role]}</b>}
-          <span>{email}</span>
-        </span>
-        <button type="button" className="secondary" onClick={onSignOut}>
-          Wyloguj
-        </button>
-      </header>
+      {header}
       <main className="stage">
         <Alert>{error}</Alert>
         {!data && !error && <p className="empty">Wczytuję…</p>}
@@ -86,16 +101,6 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
           <section>
             <h1>Konto bez nadanej roli</h1>
             <p>To konto nie ma jeszcze roli w PartPark. Napisz do administratora PartPark.</p>
-          </section>
-        )}
-        {data && role === 'klient' && (
-          <section>
-            <h1>Katalog</h1>
-            <p className="lead">Widzisz produkty, do których administrator PartPark nadał Ci dostęp.</p>
-            <ProductList
-              products={data.products}
-              empty="Nie masz jeszcze dostępu do żadnego produktu. Napisz do administratora PartPark."
-            />
           </section>
         )}
         {data && role === 'producent' && (
