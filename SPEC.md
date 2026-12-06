@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.7 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05; pierwszy krok, logowanie, jest zbudowany), 2026-12-05 |
+| Wersja | 1.7 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05; pierwszy krok, logowanie, jest zbudowany i od 2026-12-06 wdrożony), 2026-12-05 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -255,7 +255,7 @@ Te czynności administrator PartPark wykonuje w panelu Supabase. Ekran w aplikac
 - Czy dane mają być wspólne — dla kilku osób albo kilku urządzeń? **Tak.** Właściciel produktu publikuje sBoM i ceny, które widzą klienci wskazanych producentów (US2, US9). Konta, przypisania producentów i adres BOK też są wspólne (US10, US11).
 - Czy aplikacja wywołuje płatne API Twoim własnym kluczem? **Nie w pierwszym wydaniu.** Poczta wychodzi z konta pocztowego platformy, w wersji demo z darmowego testowego konta gmail.com. Hasło tego konta jest sekretem, więc wysyłka odbywa się wyłącznie po stronie serwera. Płatne API Claude dochodzi po MVP razem z N5. Kody SMS z N8 też są płatne: według dokumentacji Supabase drugi składnik przez telefon to płatny dodatek i wymaga dostawcy SMS.
 - Kierunek: **aplikacja z bazą.** Zapleczem jest Supabase: baza, logowanie z MFA, pliki modeli i funkcje po stronie serwera do wysyłki poczty. Aplikacja działa w przeglądarce: React z TypeScript, hosting na Vercel jako osobny projekt obok demo. Etapem 0 jest demo prototypu bez bazy, które działa na Vercel.
-  - Pierwszy krok jest zbudowany 2026-12-05: logowanie dla klienta, producenta i administratora platformy w katalogu `app/` oraz tabele i reguły dostępu w `supabase/`. Nie jest jeszcze połączony z projektem Supabase ani wdrożony.
+  - Pierwszy krok jest zbudowany 2026-12-05 i wdrożony 2026-12-06: logowanie dla klienta, producenta i administratora platformy w katalogu `app/` oraz tabele i reguły dostępu w `supabase/`. Aplikacja działa pod adresem https://partpark-app.vercel.app, a baza w projekcie Supabase we Frankfurcie. Pierwsze konto, administrator platformy, zalogowało się na prawdziwej bazie.
   - Kod aplikacji powstaje w repozytorium `Ynteres/PartPark`, w nowym katalogu obok `prototype/`.
   - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB. Próba odbywa się na plikach STEP, które właściciel PartPark ma lokalnie.
   - Konta, przypisania producentów, domyślne dane firmy oraz reset hasła i MFA obsługuje administrator PartPark w panelu Supabase.
