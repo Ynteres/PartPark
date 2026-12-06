@@ -279,7 +279,7 @@ Do sprawdzenia przed budową. Punkty 1, 2, 7, 8 i 9 są porównane z dokumentacj
 5. Pliki XML i PDF zapytania tworzone po stronie serwera, z polskimi znakami w PDF.
 6. Plan i limity Supabase dla ok. 500 kont i ok. 100 użytkowników dziennie.
 7. Drugi składnik kodem na e-mail (N8). Dokumentacja Supabase wymienia jako drugi składnik tylko aplikację uwierzytelniającą i telefon (SMS albo WhatsApp). Kod na e-mail wymagałby własnego rozwiązania.
-8. Zaproszenia e-mailem. Według dokumentacji Supabase wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP, więc zaproszenie przychodzi na początku po angielsku. Do sprawdzenia w projekcie: czy zaproszenie działa przy wyłączonej rejestracji.
+8. Zaproszenia e-mailem. Według dokumentacji Supabase wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP, więc zaproszenie przychodzi na początku po angielsku. Sprawdzone w projekcie 2026-12-06: zaproszenie działa przy wyłączonej rejestracji.
 9. Funkcje bezpieczeństwa zależne od planu Supabase. Według dokumentacji ochrona przed hasłami z wycieków oraz limit czasu sesji i bezczynności po stronie serwera są w planie Pro. W planie darmowym bezczynność po 30 minutach pilnuje sama aplikacja.
 
 ## 7. Wygląd
