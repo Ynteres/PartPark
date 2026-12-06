@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.10 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma ekrany Repozytorium, Przegląd i Publikacja), 2026-12-06 |
+| Wersja | 1.11 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma cztery ekrany: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik), 2026-12-06 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -48,7 +48,7 @@ Must-have to funkcje, bez których klient nie przejdzie głównej ścieżki z se
 | M1 Logowanie e-mailem i hasłem z kodem z aplikacji uwierzytelniającej (MFA) | N1 Import PNG / JPG z ręcznym zaznaczaniem obszarów części (S1) | Płatności online i zamówienie wiążące — brief zostawia je poza prototypem; ofertę i zamówienie obsługuje BOK |
 | M2 Katalog wszystkich opublikowanych produktów i wybór produktu (K1) | N2 Propozycje automatu z pewnością i uzasadnieniem (S2) | Praca biura obsługi klienta i ostateczna oferta — BOK pracuje poza aplikacją |
 | M3 Model serwisowy: obrót, przybliżenie, rozsunięcie, zaznaczanie dowolnej liczby części (K2) | N3 „Zobacz jako klient” po publikacji (S3) | Ceny indywidualne — ceny w aplikacji są poglądowe |
-| M4 Komplet: elementy zależne dobierane i podświetlane same, z cenami poglądowymi (K2, K3) | N4 Cennik poglądowy: import CSV z podglądem zmian, wzór CSV, historia cen, trend (S4) | Aplikacje w sklepach mobilnych — aplikacja działa w przeglądarce |
+| M4 Komplet: elementy zależne dobierane i podświetlane same, z cenami poglądowymi (K2, K3) | N4 Cennik poglądowy: import CSV z podglądem zmian, wzór CSV, historia cen, trend (S4); zbudowany 2026-12-06 | Aplikacje w sklepach mobilnych — aplikacja działa w przeglądarce |
 | M5 Zapytanie ofertowe: pozycje pogrupowane po producentach, formularz z domyślnymi danymi firmy klienta, „Wyślij zapytanie ofertowe” (K3) (dotyczy: Ewa, Cezary) | N5 Generowanie modeli 3D przez Claude AI ze zdjęć PNG oraz rysunków DWG zapisanych jako PDF albo PNG; konfiguracja API Claude w module administratora | Wyszukiwarka i filtr branż w katalogu — są w prototypie, nie ma ich w briefie; na starcie największy producent ma do 20 produktów, więc lista kart wystarcza |
 | M6 Wysyłka zapytania e-mailem do BOK producenta z konta pocztowego platformy, z plikami XML i PDF; gdy serwer odrzuci wiadomość, informacja dla klienta o kontakcie z BOK i pobranie plików (dotyczy: Ewa, Cezary) | N6 Opcjonalna integracja z ERP w zakresie indeksów i cen oraz jej konfiguracja w module administratora | Widok „Zbiorczo po indeksach”, „Kopiuj listę indeksów”, autoobrót i wyszarzanie niezaznaczonych części — są w prototypie, nie ma ich w briefie |
 | M7 Potwierdzenie: podgląd i pobranie plików PDF i XML (K4) (dotyczy: Ewa, Cezary) | N7 wypadł z zakresu 2026-12-06: klient widzi wszystkie opublikowane produkty, więc wniosek o dostęp do produktów kolejnego producenta nie ma zastosowania | Lista „Moje zapytania” z historią i statusem — nie ma jej w briefie |
@@ -198,6 +198,8 @@ Jako właściciel produktu chcę dodać model serwisowy z pliku STEP, żeby klie
 - K4 Wybieram plik STEP większy niż 20 MB → widzę komunikat z limitem 20 MB, a tabela modeli się nie zmienia.  
   Sprawdzam: wybieram plik o rozmiarze 21 MB z rozszerzeniem .step; zaliczone, gdy widzę komunikat z limitem, a liczba wierszy w tabeli jest ta sama.
 
+Przed wyborem pliku właściciel produktu wpisuje nazwę i kod produktu. Zaimportowany model jest szkicem: żaden element nie jest jeszcze częścią zamienną, a klient zobaczy produkt dopiero po publikacji wersji 1 (US9). Szkic właściciel produktu może usunąć; opublikowanego produktu usunąć się nie da.
+
 ### US8 · Zatwierdzanie i opis części (M9)
 
 Jako właściciel produktu chcę wskazać, które elementy są częściami zamiennymi, i nadać im indeks, cenę i komplet, żeby klient po wskazaniu części dostał wszystko, co potrzebne do wymiany.
@@ -257,9 +259,10 @@ Lista wyboru roli ma trzy pozycje: Bez roli, Klient, Producent. Roli administrat
 - Kierunek: **aplikacja z bazą.** Zapleczem jest Supabase: baza, logowanie z MFA, pliki modeli i funkcje po stronie serwera do wysyłki poczty. Aplikacja działa w przeglądarce: React z TypeScript, hosting na Vercel jako osobny projekt obok demo. Etapem 0 jest demo prototypu bez bazy, które działa na Vercel.
   - Pierwszy krok jest zbudowany 2026-12-05 i wdrożony 2026-12-06: logowanie dla klienta, producenta i administratora platformy w katalogu `app/` oraz tabele i reguły dostępu w `supabase/`. Aplikacja działa pod adresem https://partpark-app.vercel.app, a baza w projekcie Supabase we Frankfurcie. Konta administratora platformy i klienta zalogowały się na prawdziwej bazie.
   - Drugi krok jest zbudowany 2026-12-06: ścieżka klienta do kroku „Części” (US2, US3, US4 bez zapytania) oraz ekran „Konta i role” (US11). Tabele i reguły dostępu są wykonane w projekcie Supabase tego samego dnia. Strona pokaże oba ekrany po wdrożeniu z gałęzi `main`: 2026-12-06 wyczerpał się dzienny limit wdrożeń planu darmowego Vercel.
-  - Trzeci krok jest zbudowany 2026-12-06: sBoM Studio dla właściciela produktu, ekrany Repozytorium, Przegląd i Publikacja (US7 K1, US8, US9) dla modeli, które są już w bazie. Właściciel produktu pracuje na wersji roboczej, której klient nie widzi; do katalogu klientów zmiany przenosi dopiero publikacja. Import pliku STEP (US7 K2–K4) i ekran „Cennik” są następnymi etapami.
+  - Trzeci krok jest zbudowany 2026-12-06: sBoM Studio dla właściciela produktu, ekrany Repozytorium, Przegląd i Publikacja (US7 K1, US8, US9) dla modeli, które są już w bazie. Właściciel produktu pracuje na wersji roboczej, której klient nie widzi; do katalogu klientów zmiany przenosi dopiero publikacja.
+  - Czwarty krok jest zbudowany 2026-12-06: nowy produkt z pliku STEP (US7 K2–K4) i ekran „Cennik” (N4). Cennik pokazuje wszystkie indeksy producenta: części zamienne i indeksy serwisowe. Nową cenę właściciel produktu wpisuje w wierszu albo wczytuje z pliku CSV; wiersze pliku z nieznanym indeksem albo błędną ceną trafiają na listę do sprawdzenia. Klient widzi nowe ceny dopiero po „Opublikuj cennik vN”. Każda publikacja zapisuje wersję cennika i zmiany cen, z których powstają trend i historia indeksu.
   - Kod aplikacji powstaje w repozytorium `Ynteres/PartPark`, w nowym katalogu obok `prototype/`.
-  - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB. Próba odbywa się na plikach STEP, które właściciel PartPark ma lokalnie.
+  - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB, model do 500 elementów. Plik nie wychodzi poza komputer właściciela produktu: do bazy trafiają siatki i nazwy elementów. Import jest sprawdzony na pliku testowym z repozytorium (8 elementów, 91 KB). Próba na plikach STEP, które właściciel PartPark ma lokalnie, jest jeszcze do wykonania (punkt 4 listy „Do sprawdzenia”).
   - Role Klient i Producent, razem z przypisaniem producenta, administrator PartPark nadaje w aplikacji. Zaproszenia, role administratorów, domyślne dane firmy oraz reset hasła i MFA obsługuje w panelu Supabase.
   - Nowy użytkownik dostaje zaproszenie z jednorazowym linkiem z wbudowanej poczty Supabase i sam ustawia hasło (punkt 8 listy „Do sprawdzenia”).
   - Viewer modelu przenoszę z prototypu.
@@ -277,7 +280,7 @@ Do sprawdzenia przed budową. Punkty 1, 2, 7, 8 i 9 są porównane z dokumentacj
 1. Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. Dokumentacja to potwierdza: poziom logowania jest zapisany w polu `aal` tokenu, a reguła dostępu może wymagać poziomu `aal2`.
 2. Supabase: limit czasu funkcji po stronie serwera i połączenia wychodzące do serwera poczty. Według dokumentacji funkcja działa do 150 sekund w planie darmowym i do 400 sekund w planach płatnych, a połączenia wychodzące na porty 25 i 587 są zablokowane. Portu 465 dokumentacja nie wymienia. Wysyłka przez gmail.com wymaga więc próby na porcie 465 albo użycia API Gmail.
 3. Gmail: logowanie konta technicznego hasłem aplikacji, dzienny limit wysyłki i zasady Google dla wiadomości wysyłanych przez program.
-4. Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na plikach STEP właściciela PartPark.
+4. Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na plikach STEP właściciela PartPark. Import jest zbudowany 2026-12-06; czasu i pamięci dla plików tej wielkości agent nie zmierzył.
 5. Pliki XML i PDF zapytania tworzone po stronie serwera, z polskimi znakami w PDF.
 6. Plan i limity Supabase dla ok. 500 kont i ok. 100 użytkowników dziennie.
 7. Drugi składnik kodem na e-mail (N8). Dokumentacja Supabase wymienia jako drugi składnik tylko aplikację uwierzytelniającą i telefon (SMS albo WhatsApp). Kod na e-mail wymagałby własnego rozwiązania.
