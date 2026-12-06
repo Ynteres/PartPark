@@ -10,7 +10,7 @@ Pierwszy krok aplikacji MVP: logowanie z drugim składnikiem dla trzech ról. Ko
 
 Zakres opisuje [SPEC.md](../SPEC.md) (M1, M2, M12, US1, US11), a wygląd [DESIGN.md](../DESIGN.md), sekcja 6.14.
 
-**Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Pierwsze konto, administrator platformy, przeszło całą ścieżkę na prawdziwej bazie: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran „Administracja platformy”. Kont producenta i klienta jeszcze nie ma, więc ich ekrany są sprawdzone tylko testami.
+**Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy wskazane mu produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
 
 ## Jak to jest zabezpieczone
 
@@ -72,7 +72,7 @@ Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć śr
 | Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
 | Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
 | Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
-| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 4 tabele z RLS, 14 reguł dostępu, brak uprawnień dla niezalogowanych, sam odczyt dla zalogowanych. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Pierwsze konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami |
+| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 4 tabele z RLS, 14 reguł dostępu, brak uprawnień dla niezalogowanych, sam odczyt dla zalogowanych. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema wskazanymi produktami |
 
 W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-flame` w regionie `us-east-1` (USA), podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta.
 
