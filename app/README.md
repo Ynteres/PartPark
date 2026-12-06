@@ -41,6 +41,8 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 | `tests/e2e.mjs` | Testy ekranów w przeglądarce, z atrapą Supabase |
 | `../supabase/migrations/` | Tabele, role i reguły dostępu |
 | `../supabase/seed.sql` | Dane pilotażu: trzech producentów, trzy produkty, 25 części zamiennych z kompletami i cenami poglądowymi oraz kształty modeli. Przeniesione z prototypu w wersji 12, fikcyjne |
+| `../supabase/seed-rowery.sql` | Dane przykładowe „Rowery”: Producent E i cztery produkty (rower górski, szosowy, turystyczny, dziecięcy), razem 77 elementów modeli, 66 części zamiennych, 111 pozycji kompletów, 32 indeksy serwisowe i 66 instrukcji wymiany. Fikcyjne. Wykonuje się po `seed.sql` |
+| `tests/seed-rowery.test.mjs` | Testy danych rowerów i tabeli instrukcji |
 | `../supabase/config.jsonc` | Ustawienia logowania dla pracy lokalnej, wzór dla projektu w chmurze |
 
 ## Praca lokalna
@@ -57,7 +59,7 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 23 testy reguł dostępu
+npm run test:rls   # 30 testów: 23 reguł dostępu i 7 danych rowerów z instrukcjami
 npm run test:e2e   # 13 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
@@ -78,7 +80,7 @@ Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć śr
 | Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
 | Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
 | Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
-| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 7 tabel z RLS, 23 reguły dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
+| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 8 tabel z RLS, 25 reguł dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
 
 W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-flame` w regionie `us-east-1` (USA), podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta.
 
@@ -86,7 +88,7 @@ W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-
 
 1. Utwórz projekt i wskaż **konkretny region w Unii Europejskiej**, np. „Central EU (Frankfurt)”. Ogólny region „Europe” umieścił pierwszy projekt w Londynie, czyli poza UE, i trzeba go było usunąć. Hasło bazy zapisz w menedżerze haseł.
 2. W tym samym formularzu, w części „Data access”: zostaw „Enable Data API”, wyłącz „Grant API access to new tables automatically” i włącz „Enable RLS on new tables automatically”. Uprawnienia do tabel nadają wtedy wyłącznie migracje.
-3. W SQL Editor wykonaj po kolei pliki z `supabase/migrations/`, a potem `supabase/seed.sql`.
+3. W SQL Editor wykonaj po kolei pliki z `supabase/migrations/`, potem `supabase/seed.sql`, a na koniec `supabase/seed-rowery.sql`.
 4. Authentication → Sign In / Providers:
    - wyłącz „Allow new users to sign up”, zostaw włączone „Confirm email”;
    - w dostawcy Email ustaw „Minimum password length” na 12 i włącz „Secure password change”;
@@ -130,6 +132,14 @@ insert into public.producers (name) values ('NAZWA');
 - **Jest:** lista kont z adresem e-mail i obecną rolą, nadanie roli Klient albo Producent (z wyborem producenta), zdjęcie roli, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania.
 - **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
 - **Zostało w bazie:** tabela `client_product_access` z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła z niej nie korzysta.
+
+### Dane przykładowe „Rowery” i instrukcje wymiany
+
+- **Co jest w bazie (2026-12-06):** Producent E z czterema opublikowanymi produktami: rower górski RG 290, szosowy RS 280, turystyczny RT 281 i dziecięcy RD 200. Każdy ma model 3D złożony z prostych brył, części zamienne z indeksem i ceną poglądową, komplety (np. łańcuch: spinka wymagana, smar i kaseta zalecane) oraz instrukcję wymiany dla każdej części zamiennej: czas, narzędzia, momenty dokręcenia, kroki i ostrzeżenie.
+- **Skąd dane:** są fikcyjne. Producent jest rolą, a modele, indeksy i ceny nie odwzorowują żadnego prawdziwego roweru ani sklepu.
+- **Instrukcje:** tabela `part_instructions`. Widzi je ten, kto widzi część: klient dla opublikowanych produktów, producent tylko dla swoich. **Aplikacja nie ma jeszcze ekranu „Instrukcje”** (SPEC, N9), więc instrukcji nie widać na stronie.
+- **Model:** viewer dostał czwartą bryłę, pierścień (`tor`), z której są opony i obręcze.
+- **Sprawdzone na prawdziwej bazie** zapytaniem w imieniu konta klienta: z kodem widzi 7 produktów, 109 elementów modeli i 66 instrukcji, bez kodu nic.
 
 ### Ścieżka klienta: co jest, a czego jeszcze nie ma
 
