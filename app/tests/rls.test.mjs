@@ -505,25 +505,31 @@ test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego 
   `)
   assert.deepEqual(
     rows.map((r) => r.tabela),
-    ['client_product_access', 'part_instructions', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'service_items'],
+    ['client_product_access', 'part_instructions', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'sbom_drafts', 'service_items'],
   )
   for (const r of rows) assert.ok(r.rls && r.wymaga_aal2, `tabela ${r.tabela}`)
 })
 
-test('jedyne prawo zapisu w aplikacji to zmiana roli i producenta w profilu', async () => {
+test('prawa zapisu w aplikacji: rola w profilu, wersja robocza sBoM i dopisanie indeksu serwisowego', async () => {
   const tabele = await db.query(`
-    select grantee, table_name, privilege_type from information_schema.role_table_grants
-    where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC') and privilege_type <> 'SELECT'`)
-  assert.deepEqual(tabele.rows, [])
-  const kolumny = await db.query(`
-    select grantee, table_name, column_name, privilege_type from information_schema.column_privileges
-    where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC') and privilege_type <> 'SELECT'
-    order by column_name`)
-  assert.deepEqual(kolumny.rows, [
-    { grantee: 'authenticated', table_name: 'profiles', column_name: 'producer_id', privilege_type: 'UPDATE' },
-    { grantee: 'authenticated', table_name: 'profiles', column_name: 'role', privilege_type: 'UPDATE' },
-  ])
+    select c.relname as tabela from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'insert, update, delete')
+    order by 1`)
+  assert.deepEqual(tabele.rows.map((r) => r.tabela), ['sbom_drafts'])
+  const kolumny = async (prawo) =>
+    (
+      await db.query(
+        `select c.relname || '.' || a.attname as kolumna from pg_attribute a
+         join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relkind = 'r' and c.relname <> 'sbom_drafts' and a.attnum > 0 and not a.attisdropped
+           and has_column_privilege('authenticated', c.oid, a.attnum, $1) order by 1`,
+        [prawo],
+      )
+    ).rows.map((r) => r.kolumna)
+  assert.deepEqual(await kolumny('update'), ['profiles.producer_id', 'profiles.role'])
+  assert.deepEqual(await kolumny('insert'), ['service_items.code', 'service_items.name', 'service_items.price_net', 'service_items.producer_id'])
   const anon = await db.query(`
-    select 1 from information_schema.role_table_grants where table_schema = 'public' and grantee = 'anon'`)
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('anon', c.oid, 'select, insert, update, delete')`)
   assert.equal(anon.rows.length, 0)
 })

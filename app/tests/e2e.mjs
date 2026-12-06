@@ -1,5 +1,5 @@
 // Testy ekranów w przeglądarce (Playwright, Chromium): logowanie, ścieżka klienta „Produkt → Części”
-// i panel administratora „Konta i role”.
+// panel administratora „Konta i role” i sBoM Studio producenta.
 // Aplikacja jest budowana i podawana z nagłówkami z vercel.json, razem z Content-Security-Policy.
 // Supabase zastępuje atrapa odpowiedzi HTTP w tym pliku: testy sprawdzają zachowanie ekranów,
 // a reguły dostępu w bazie sprawdza osobno tests/rls.test.mjs.
@@ -97,7 +97,7 @@ async function pilotParts() {
            p.price_net::float8 as price_net, p.explode, p.geometry, p.sort_order,
            coalesce((
              select json_agg(json_build_object(
-               'kit_part_id', k.kit_part_id, 'quantity', k.quantity::float8, 'required', k.required, 'sort_order', k.sort_order,
+               'service_item_id', k.service_item_id, 'kit_part_id', k.kit_part_id, 'quantity', k.quantity::float8, 'required', k.required, 'sort_order', k.sort_order,
                'item', case when s.id is null then null
                             else json_build_object('code', s.code, 'name', s.name, 'price_net', s.price_net::float8) end)
                order by k.sort_order)
@@ -105,12 +105,17 @@ async function pilotParts() {
              where k.part_id = p.id), '[]'::json) as kit
     from public.parts p join public.products pr on pr.id = p.product_id
     order by pr.code, p.sort_order`)
+  const services = (
+    await pg.query(`
+      select s.id, 'pr-' || lower(right(pr.name, 1)) as producer_id, s.code, s.name, s.price_net::float8 as price_net
+      from public.service_items s join public.producers pr on pr.id = s.producer_id order by s.code`)
+  ).rows
   await pg.close()
   const byCode = {}
   for (const { product_code, ...row } of rows) (byCode[product_code] ??= []).push(row)
-  return byCode
+  return { byCode, services }
 }
-const PARTS = await pilotParts()
+const { byCode: PARTS, services: SERVICES } = await pilotParts()
 const partId = (code, key) => PARTS[code].find((p) => p.key === key).id
 function freshDb() {
   const u = (id, email, role, producer_id = null, factor = true) => ({ id, email, role, producer_id, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
@@ -124,8 +129,14 @@ function freshDb() {
       { ...u('u-zaproszony', 'zaproszony@partpark.example', 'klient', null, false), password: null },
     ],
     calls: [],
+    // Kopie na jeden scenariusz: publikacja w sBoM Studio zmienia części i wersję produktu.
+    products: structuredClone(PRODUCTS),
+    parts: structuredClone(PARTS),
+    services: structuredClone(SERVICES),
+    drafts: {},
   }
 }
+const owns = (u, productId) => u.role === 'producent' && PRODUCTS.some((p) => p.id === productId && p.producer_id === u.producer_id)
 const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, factors: u.factors, created_at: '2026-12-01T00:00:00Z' })
 const session = (u, aal) => ({ access_token: jwt(u, aal), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r-' + u.id, user: publicUser(u) })
 
@@ -206,11 +217,67 @@ async function handle(route, db) {
     return send(200, PRODUCERS.filter((x) => me.role === 'administrator' || mine.includes(x.id)))
   }
   if (path === '/rest/v1/parts') {
-    const product = PRODUCTS.find((p) => 'eq.' + p.id === url.searchParams.get('product_id'))
-    return send(200, claims.aal === 'aal2' && product && visible(me).includes(product) ? PARTS[product.code] : [])
+    if (claims.aal !== 'aal2') return send(200, [])
+    const pid = url.searchParams.get('product_id')
+    if (!pid) return send(200, visible(me).flatMap((p) => db.parts[p.code].map((x) => ({ product_id: p.id, is_spare: x.is_spare }))))
+    const product = PRODUCTS.find((p) => 'eq.' + p.id === pid)
+    return send(200, product && visible(me).includes(product) ? db.parts[product.code] : [])
   }
   if (path === '/rest/v1/products') {
-    return send(200, claims.aal === 'aal2' ? [...visible(me)].sort((a, b) => a.name.localeCompare(b.name, 'pl')) : [])
+    const rows = claims.aal === 'aal2' ? visible(me).map((p) => db.products.find((x) => x.id === p.id)) : []
+    return send(200, rows.sort((a, b) => a.name.localeCompare(b.name, 'pl')))
+  }
+  // sBoM Studio: te same granice co w bazie. Wersję roboczą i publikację ma tylko producent swojego produktu.
+  if (path === '/rest/v1/service_items') {
+    if (claims.aal !== 'aal2') return send(200, [])
+    if (req.method() === 'POST') {
+      if (me.role !== 'producent' || body.producer_id !== me.producer_id) return send(403, { code: '42501', message: 'new row violates row-level security policy' })
+      if (db.services.some((x) => x.producer_id === body.producer_id && x.code === body.code)) return send(409, { code: '23505', message: 'duplicate key value' })
+      const row = { id: 'srv-' + db.services.length, ...body }
+      db.services.push(row)
+      return send(201, [row])
+    }
+    return send(200, db.services.filter((x) => 'eq.' + x.producer_id === url.searchParams.get('producer_id') && x.producer_id === me.producer_id))
+  }
+  if (path === '/rest/v1/sbom_drafts') {
+    if (claims.aal !== 'aal2') return send(200, [])
+    const pid = (url.searchParams.get('product_id') ?? '').replace('eq.', '')
+    if (req.method() === 'POST') {
+      if (!owns(me, body.product_id)) return send(403, { code: '42501', message: 'new row violates row-level security policy' })
+      db.drafts[body.product_id] = body.changes
+      return send(201)
+    }
+    if (req.method() === 'DELETE') {
+      if (owns(me, pid)) delete db.drafts[pid]
+      return send(204)
+    }
+    const mine = Object.entries(db.drafts).filter(([id]) => owns(me, id) && (!pid || id === pid))
+    return send(200, mine.map(([product_id, changes]) => ({ product_id, changes })))
+  }
+  if (path === '/rest/v1/rpc/publish_sbom') {
+    const product = db.products.find((x) => x.id === body.p_product)
+    if (claims.aal !== 'aal2' || !product || !owns(me, product.id)) return send(403, { code: '42501', message: 'To konto nie może opublikować tego produktu.' })
+    const parts = structuredClone(db.parts[product.code])
+    for (const [id, c] of Object.entries(db.drafts[product.id] ?? {})) {
+      const part = parts.find((x) => x.id === id)
+      if (!part) return send(400, { code: '23514', message: 'Wersja robocza wskazuje element spoza tego produktu.' })
+      if (c.name !== undefined) part.name = c.name
+      if (c.is_spare !== undefined) part.is_spare = c.is_spare
+      if ('index_code' in c) part.index_code = c.index_code
+      if ('price_net' in c) part.price_net = c.price_net
+      if (c.kit)
+        part.kit = c.kit.map((k, i) => {
+          const item = db.services.find((x) => x.id === k.service_item_id)
+          return { ...k, sort_order: i + 1, item: item ? { code: item.code, name: item.name, price_net: item.price_net } : null }
+        })
+    }
+    for (const part of parts) part.kit = part.is_spare ? part.kit.filter((k) => !k.kit_part_id || parts.find((x) => x.id === k.kit_part_id)?.is_spare) : []
+    if (parts.some((x) => x.is_spare && (!x.index_code || x.price_net === null))) return send(400, { code: '23514', message: 'parts_czesc_zamienna_ma_indeks_i_cene' })
+    db.parts[product.code] = parts
+    product.sbom_version = (product.sbom_version ?? 0) + 1
+    product.sbom_published_on = '2026-12-06'
+    delete db.drafts[product.id]
+    return send(200, product.sbom_version)
   }
   return send(404, { msg: 'atrapa nie zna ' + path })
 }
@@ -357,9 +424,9 @@ await scenario('producent i administrator trafiają na swoje ekrany', async () =
   await waitTitle(p, 'Wpisz kod z aplikacji uwierzytelniającej')
   await p.code()
   await waitTitle(p, 'sBoM Studio · Repozytorium')
-  await p.page.waitForSelector('.products li')
+  await p.page.waitForSelector('.repo li')
   const pb = await p.page.locator('body').innerText()
-  ok((await p.page.locator('.products li').count()) === 1 && pb.includes('Wózek paletowy') && pb.includes('Producent B') && !pb.includes('Pompa'), 'ekran producenta: ' + pb.slice(0, 200))
+  ok((await p.page.locator('.repo li').count()) === 1 && pb.includes('Wózek paletowy') && pb.includes('Producent B') && !pb.includes('Pompa'), 'ekran producenta: ' + pb.slice(0, 200))
   await p.ctx.close()
   const a = await open()
   await waitTitle(a, 'Zaloguj się')
@@ -621,9 +688,9 @@ await scenario('administrator nadaje role: producent z wyborem producenta, potem
   // To konto po zalogowaniu jest producentem D i widzi tylko jego produkt.
   await logout()
   await login('bezroli@partpark.example', 'sBoM Studio · Repozytorium')
-  await t.page.waitForSelector('.products li')
+  await t.page.waitForSelector('.repo li')
   const asProducer = await t.page.locator('body').innerText()
-  ok((await t.page.locator('.products li').count()) === 1 && asProducer.includes('Pompa odśrodkowa') && !asProducer.includes('Wózek') && !asProducer.includes('Krzesło'), 'ekran nowego producenta: ' + asProducer.slice(0, 200))
+  ok((await t.page.locator('.repo li').count()) === 1 && asProducer.includes('Pompa odśrodkowa') && !asProducer.includes('Wózek') && !asProducer.includes('Krzesło'), 'ekran nowego producenta: ' + asProducer.slice(0, 200))
   await logout()
 
   // Odmowa serwera (zero zmienionych wierszy) daje komunikat i nie zmienia pigułki.
@@ -683,6 +750,122 @@ await scenario('administrator na telefonie: lista kont mieści się w szerokośc
   ok(size.page <= size.window, 'ekran administratora przewija się w poziomie: ' + JSON.stringify(size))
   const box = await r.locator('.acc-save').boundingBox()
   ok(box && box.x >= 0 && box.x + box.width <= size.window, '„Zapisz” poza oknem')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent: przegląd, wersja robocza, blokada publikacji, publikacja; klient widzi nową wersję', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  // Konto producenta w tym scenariuszu należy do Producenta D (pompa), jak w przykładach ze SPEC.
+  t.db.users.find((x) => x.id === 'u-producent').producer_id = 'pr-d'
+  const login = async (email, title) => {
+    await waitTitle(t, 'Zaloguj się')
+    await t.signIn(email)
+    await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+    await t.code()
+    await waitTitle(t, title)
+  }
+  const flat = (x) => x.replace(/\s+/g, ' ')
+  const text = async () => flat(await t.page.locator('body').innerText())
+  const now = () => t.page.locator('.st-now').innerText()
+  const primary = t.page.locator('.actbar .primary')
+  const shaft = t.page.locator('.side-list li', { hasText: 'Wał pompy' })
+  const shaftId = partId('HT-50-160', 'shaft')
+
+  await login('producent@partpark.example', 'sBoM Studio · Repozytorium')
+  await t.page.waitForSelector('.repo li')
+  const repo = () => t.page.locator('.repo li')
+  ok((await repo().count()) === 1 && flat(await repo().innerText()).includes('Pompa odśrodkowa HT 50-160') && flat(await repo().innerText()).includes('sBoM v4 · 12.11.2026'), 'wiersz repozytorium: ' + flat(await repo().innerText()))
+  ok((await repo().getAttribute('data-state')) === 'opublikowany' && flat(await repo().innerText()).includes('części zamienne: 6 z 10'), 'stan i liczba części w repozytorium')
+  ok((await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Najpierw otwórz model', '„Dalej: przegląd” aktywne bez otwartego modelu')
+  ok(await t.page.locator('.st', { hasText: 'Cennik' }).isDisabled(), 'krok „Cennik” jest aktywny')
+  await snap(t, '11-studio-repozytorium')
+
+  await repo().locator('button').click()
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok((await now()).startsWith('Krok 2 z 4 · Przegląd'), 'pasek kroków w przeglądzie: ' + (await now()))
+  ok((await t.page.locator('.side-list .prow').count()) === 10, 'lista elementów: ' + (await t.page.locator('.side-list .prow').count()))
+  ok((await shaft.getAttribute('data-state')) === 'element', 'wał pompy jest już częścią zamienną')
+
+  // Zatwierdzenie bez indeksu: komunikat, element zostaje elementem modelu (SPEC, US8 K2).
+  await shaft.locator('.prow').click()
+  await shaft.locator('.ed-approve').click()
+  ok((await shaft.locator('[role=alert]').innerText()).includes('Najpierw wpisz indeks serwisowy tej części'), 'komunikat o braku indeksu')
+  ok((await shaft.getAttribute('data-state')) === 'element', 'element zatwierdzony bez indeksu')
+
+  // Indeks bez ceny: zatwierdzenie przechodzi, ale publikacja jest zablokowana (US9 K3).
+  await shaft.locator('input[id^=ed-index]').fill('HT-50-07')
+  await shaft.locator('.ed-approve').click()
+  await t.page.waitForFunction(() => document.querySelector('.side-list li[data-state=spare] input[id^=ed-index]') !== null)
+  ok((await shaft.getAttribute('data-state')) === 'spare' && flat(await shaft.locator('.prow').innerText()).includes('zmiana robocza'), 'wiersz po zatwierdzeniu: ' + flat(await shaft.locator('.prow').innerText()))
+  await primary.click()
+  await waitTitle(t, 'sBoM Studio · Publikacja')
+  const block = flat(await t.page.locator('.alert.block').innerText())
+  ok(block.includes('Publikacja jest zablokowana.') && block.includes('Wał pompy') && block.includes('ceny poglądowej'), 'blokada publikacji: ' + block)
+  ok((await primary.innerText()) === 'Opublikuj sBoM v5' && (await primary.isDisabled()), 'przycisk publikacji przy blokadzie')
+  await snap(t, '12-studio-blokada')
+
+  // Cena i pozycja kompletu.
+  await t.page.click('.actbar .secondary')
+  await shaft.locator('input[id^=ed-price]').fill('1250,5')
+  await shaft.locator('input[id^=ed-price]').blur()
+  await shaft.locator('.kit-add').selectOption({ index: 1 })
+  ok((await shaft.locator('.kit li').count()) === 1, 'pozycja kompletu wału')
+  ok(flat(await shaft.locator('.prow').innerText()).includes('ok. 1250,50 zł') && flat(await shaft.locator('.prow').innerText()).includes('komplet 1'), 'wiersz wału: ' + flat(await shaft.locator('.prow').innerText()))
+  await t.page.waitForFunction(() => document.querySelector('.act-info small')?.textContent?.includes('wersja robocza zapisana'))
+  const draft = t.db.drafts.p3?.[shaftId]
+  ok(draft && draft.is_spare === true && draft.index_code === 'HT-50-07' && draft.price_net === 1250.5 && draft.kit.length === 1, 'wersja robocza na serwerze: ' + JSON.stringify(draft))
+  ok(t.db.parts['HT-50-160'].find((x) => x.id === shaftId).is_spare === false, 'katalog klientów zmieniony przed publikacją')
+  await snap(t, '13-studio-przeglad')
+
+  // Publikacja.
+  await primary.click()
+  await waitTitle(t, 'sBoM Studio · Publikacja')
+  ok((await t.page.locator('.tiles dd').allInnerTexts()).join('/') === '7/3/1', 'kafle publikacji: ' + (await t.page.locator('.tiles dd').allInnerTexts()).join('/'))
+  ok(flat(await t.page.locator('.changes').innerText()).includes('zatwierdzona jako część zamienna') && (await text()).includes('indeks: brak → HT-50-07'), 'lista zmian: ' + flat(await t.page.locator('.changes').innerText()))
+  ok(!(await primary.isDisabled()), 'publikacja zablokowana mimo kompletnych danych')
+  await primary.click()
+  await t.page.waitForSelector('.notice.done')
+  ok((await t.page.locator('.notice.done').innerText()) === 'Opublikowano sBoM v5.', 'komunikat po publikacji')
+  const published = t.db.parts['HT-50-160'].find((x) => x.id === shaftId)
+  ok(published.is_spare && published.price_net === 1250.5 && published.kit.length === 1 && t.db.products.find((x) => x.id === 'p3').sbom_version === 5 && !t.db.drafts.p3, 'stan serwera po publikacji')
+  ok((await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Nie ma zmian do opublikowania', 'przycisk po publikacji')
+  await snap(t, '14-studio-publikacja')
+  await t.page.locator('.st', { hasText: 'Repozytorium' }).click()
+  ok(flat(await repo().innerText()).includes('sBoM v5') && (await repo().getAttribute('data-state')) === 'opublikowany' && flat(await repo().innerText()).includes('części zamienne: 7 z 10'), 'repozytorium po publikacji: ' + flat(await repo().innerText()))
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+
+  // Klient widzi nową wersję i nową część.
+  await t.page.click('.hdr .secondary')
+  await login('klient@partpark.example', 'Katalog')
+  const card = t.page.locator('.card-btn', { hasText: 'Pompa odśrodkowa' })
+  ok((await card.innerText()).includes('sBoM v5'), 'karta pompy u klienta: ' + flat(await card.innerText()))
+  await card.click()
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok((await t.page.locator('.prow').count()) === 7 && (await text()).includes('Wał pompy'), 'lista części klienta po publikacji')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent na telefonie: repozytorium i przegląd mieszczą się w szerokości okna', async () => {
+  const t = await open()
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('producent@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.waitForSelector('.repo li')
+  const fits = () => t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  ok(await fits(), 'repozytorium przewija się w poziomie')
+  await t.page.click('.repo li button')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  const tabs = await t.page.locator('.tab:visible').allInnerTexts()
+  ok(tabs.join('|') === 'Model|Elementy (10)', 'zakładki przeglądu na telefonie: ' + tabs.join('|'))
+  await t.page.click('.tab-list')
+  await t.page.locator('.side-list .prow').first().click()
+  await t.page.waitForSelector('.ed')
+  await snap(t, '15-studio-telefon')
+  ok(await fits(), 'przegląd z edytorem przewija się w poziomie')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
