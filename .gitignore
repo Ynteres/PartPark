@@ -4,6 +4,11 @@ node_modules/
 # wynik budowania (fragment strony do publikacji; plik samodzielny jest w repozytorium)
 prototype/dist/
 
+# wynik budowania aplikacji MVP i pliki robocze narzędzia Supabase
+app/dist/
+supabase/.temp/
+supabase/.branches/
+
 # sekrety i ustawienia lokalne
 .env
 .env.*

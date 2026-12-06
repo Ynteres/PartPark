@@ -367,7 +367,7 @@ Dotyczy opcjonalnej integracji z ERP (N6). Załącznik z opisem API został usun
 
 ### 6.14 Logowanie i drugi składnik
 
-Ekran dla MVP (`SPEC.md`, US1). Prototyp go nie ma: logowanie zastępuje w nim przełącznik perspektywy. Wzór nie był jeszcze zbudowany ani sprawdzony w przeglądarce.
+Ekran dla MVP (`SPEC.md`, US1). Prototyp go nie ma: logowanie zastępuje w nim przełącznik perspektywy. Wzór jest zbudowany w katalogu `app/` (2026-12-05) i sprawdzony w przeglądarce testowej na atrapie Supabase. Na prawdziwym projekcie Supabase jeszcze nie działał.
 
 **Układ.** Przed zalogowaniem nie ma paska kroków ani paska akcji. Na tle `--bg` stoi jedna karta `--surface` o szerokości do 420 px, wyśrodkowana, z marką nad nagłówkiem. Pola wyglądają jak w formularzu zapytania (6.9), a jedna główna akcja Primary zajmuje całą szerokość karty. Karta ma mieścić się w oknie 360 × 640 bez przewijania strony; krok z kodem QR może przewijać się w ramce karty.
 
@@ -392,7 +392,14 @@ Ekran dla MVP (`SPEC.md`, US1). Prototyp go nie ma: logowanie zastępuje w nim p
 
 Pod kodem QR jest link „Nie możesz zeskanować? Pokaż klucz”. Klucz pojawia się jako tekst w kroju mono, w grupach po cztery znaki, z przyciskiem „Kopiuj”. Aplikacja pokazuje go tylko na tym ekranie i tylko do chwili potwierdzenia kodem.
 
-**Pierwsze hasło.** Użytkownik dostaje je e-mailem na adres, który został wcześniej zweryfikowany (decyzja właściciela PartPark z 2026-12-05), i wpisuje je w kroku 1. Ekranu zmiany hasła ten wzór nie opisuje: to, czy hasło z wiadomości jest jednorazowe i użytkownik zmienia je przy pierwszym logowaniu, jest do ustalenia (`SPEC.md`, sekcja 2).
+**Pierwsze hasło · link jednorazowy.** Nowy użytkownik dostaje e-mail z jednorazowym linkiem (decyzja właściciela PartPark z 2026-12-05). Hasło nigdy nie idzie pocztą. Po kliknięciu linku widzi kartę „Ustaw hasło”:
+
+- zdanie „Co najmniej 12 znaków. Możesz wkleić hasło z menedżera haseł.”;
+- pola „Nowe hasło” i „Powtórz hasło” z `autocomplete="new-password"` i przyciskiem „Pokaż hasło”;
+- główna akcja „Zapisz hasło”, potem karta „Dodaj aplikację uwierzytelniającą”;
+- komunikaty: „Hasło jest za słabe. Użyj co najmniej 12 znaków i hasła, którego nie używasz nigdzie indziej.” oraz „Hasła w obu polach muszą być takie same.”
+
+Link wygasły albo już użyty wraca do logowania z informacją „Link wygasł albo został już użyty. Poproś administratora PartPark o nowy.” Tak samo działa link odzyskania dostępu, który wysyła administrator PartPark; konto z aplikacją uwierzytelniającą najpierw podaje kod, potem ustawia hasło. Wariant linku z własnego szablonu wiadomości pokazuje kartę z przyciskiem „Kontynuuj” i potwierdza link dopiero po kliknięciu, żeby skaner poczty nie zużył go wcześniej.
 
 **Komunikaty.** Każdy ma `role="alert"`, jest powiązany z polem i ma ikonę, więc kolor `--danger` nie jest jedynym sygnałem.
 
@@ -415,7 +422,13 @@ Pod kodem QR jest link „Nie możesz zeskanować? Pokaż klucz”. Klucz pojawi
 - Ekran nie ładuje skryptów spoza własnej domeny.
 - Nie ma opcji „zapamiętaj to urządzenie” ani pomijania kodu.
 
-**Po zalogowaniu.** Rola konta decyduje o pierwszym ekranie: klient widzi katalog (K1), właściciel produktu repozytorium (S1), a administrator producenta moduł administratora. W nagłówku, w miejscu przełącznika perspektywy i znacznika „wersja demo”, stoją nazwa roli z adresem e-mail konta oraz przycisk „Wyloguj”.
+**Poza ekranem.**
+
+- Sesja jest zapisana tylko w pamięci jednej karty przeglądarki i znika po jej zamknięciu. Po 30 minutach bezczynności aplikacja wylogowuje i pokazuje „Sesja wygasła. Zaloguj się ponownie.”
+- Baza zwraca dane dopiero po potwierdzeniu kodu: reguły dostępu wymagają poziomu `aal2`.
+- Strona ma nagłówek Content-Security-Policy, który dopuszcza skrypty, style i kroje tylko z własnej domeny, oraz zakaz osadzania w ramce.
+
+**Po zalogowaniu.** Rola konta decyduje o pierwszym ekranie: klient widzi katalog (K1), producent, czyli właściciel produktu, repozytorium sBoM Studio (S1), a administrator platformy stan platformy. Konto administratora producenta dojdzie razem z modułem administratora (M11). W nagłówku, w miejscu przełącznika perspektywy i znacznika „wersja demo”, stoją nazwa roli z adresem e-mail konta oraz przycisk „Wyloguj”.
 
 **Po wejściu ustawień MFA (N8).** Krok 2 ma trzy warianty: aplikacja uwierzytelniająca, kod SMS i kod na e-mail. Dla SMS i e-maila ekran pokazuje zamaskowany cel, np. „numer kończący się na 12”, czas ważności kodu oraz przycisk „Wyślij kod ponownie”, aktywny po 60 sekundach.
 
