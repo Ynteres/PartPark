@@ -21,6 +21,20 @@ export type SceneEvents = {
 }
 
 /** Scena modelu serwisowego: obrót, przybliżenie, rozsunięcie i wskazywanie części. */
+/** Siatka z importu STEP: rozpakowuje wierzchołki i trójkąty zapisane w base64. */
+function meshGeometry(s: Part['geometry'][number]): THREE.BufferGeometry {
+  const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+  const quantized = new Uint16Array(bytes(s.v ?? '').buffer)
+  const position = new Float32Array(quantized.length)
+  for (let i = 0; i < quantized.length; i++) position[i] = (quantized[i] / 65535) * s.a[i % 3]
+  const raw = bytes(s.i ?? '').buffer
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
+  geometry.setIndex(new THREE.BufferAttribute(s.a[3] === 4 ? new Uint32Array(raw) : new Uint16Array(raw), 1))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 export class ModelScene {
   private container: HTMLElement
   private events: SceneEvents
@@ -126,7 +140,9 @@ export class ModelScene {
               ? new THREE.CylinderGeometry(s.a[0], s.a[1], s.a[2], s.a[3] ?? 28)
               : s.t === 'tor'
                 ? new THREE.TorusGeometry(s.a[0], s.a[1], s.a[2] ?? 10, s.a[3] ?? 40)
-                : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
+                : s.t === 'mesh'
+                  ? meshGeometry(s)
+                  : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
         const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: s.c, roughness: 0.55, metalness: 0.12 }))
         mesh.position.set(s.p[0], s.p[1], s.p[2])
         if (s.q) mesh.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3])
