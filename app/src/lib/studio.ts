@@ -135,6 +135,25 @@ export async function addServiceItem(producerId: string, code: string, name: str
 }
 
 // Porównanie pole po polu: baza oddaje klucze JSON w innej kolejności, niż je zapisano.
+/** Zakłada szkic produktu dla producenta zalogowanego konta. Zwraca identyfikator produktu. */
+export async function importModel(code: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('import_model', { p_code: code, p_name: name })
+  if (error) throw error
+  return data as string
+}
+
+/** Dopisuje elementy modelu do własnego szkicu. */
+export async function importParts(productId: string, parts: unknown[]): Promise<void> {
+  const { error } = await supabase.rpc('import_parts', { p_product: productId, p_parts: parts })
+  if (error) throw error
+}
+
+/** Usuwa własny szkic, czyli model bez opublikowanej wersji. */
+export async function deleteDraftModel(productId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_draft_model', { p_product: productId })
+  if (error) throw error
+}
+
 const sameKit = (a: KitDraft[], b: KitDraft[]) =>
   a.length === b.length &&
   a.every((x, i) => x.service_item_id === b[i].service_item_id && x.kit_part_id === b[i].kit_part_id && x.quantity === b[i].quantity && x.required === b[i].required)

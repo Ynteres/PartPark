@@ -1,12 +1,18 @@
 import { supabase } from './supabase'
 
-/** Bryła, z której składa się element modelu. Wymiary w metrach. „tor” to pierścień, np. opona. */
+/**
+ * Bryła, z której składa się element modelu. Wymiary w metrach. „tor” to pierścień, np. opona.
+ * „mesh” to siatka z importu STEP: `p` to narożnik pudełka siatki, `a` to jego wymiary i szerokość indeksu (2 albo 4 bajty),
+ * `v` to współrzędne wierzchołków zapisane w 16 bitach względem pudełka, `i` to indeksy trójkątów; oba w base64.
+ */
 export type Primitive = {
-  t: 'box' | 'cyl' | 'sph' | 'tor'
+  t: 'box' | 'cyl' | 'sph' | 'tor' | 'mesh'
   a: number[]
   c: string
   p: [number, number, number]
   q?: [number, number, number, number]
+  v?: string
+  i?: string
 }
 
 export type KitRow = {
