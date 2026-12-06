@@ -124,7 +124,9 @@ export class ModelScene {
             ? new THREE.BoxGeometry(s.a[0], s.a[1], s.a[2])
             : s.t === 'cyl'
               ? new THREE.CylinderGeometry(s.a[0], s.a[1], s.a[2], s.a[3] ?? 28)
-              : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
+              : s.t === 'tor'
+                ? new THREE.TorusGeometry(s.a[0], s.a[1], s.a[2] ?? 10, s.a[3] ?? 40)
+                : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
         const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: s.c, roughness: 0.55, metalness: 0.12 }))
         mesh.position.set(s.p[0], s.p[1], s.p[2])
         if (s.q) mesh.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3])
