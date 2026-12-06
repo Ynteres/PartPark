@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Stan na | 2026-12-06, po wysłaniu aplikacji MVP na GitHub i uruchomieniu jej na Vercel i Supabase |
-| Co się zmieniło | Z 51 pozycji z poprzedniej wersji listy właściciel rozstrzygnął wszystkie decyzje (Z1–Z19) i odpowiedział na pytania O1–O11. Po kolejnych odpowiedziach doszły: limit 20 MB dla plików STEP (O6), prototyp w wersji 12 bez placów zabaw (P1) i pierwsze hasło e-mailem (H3). Potem właściciel rozstrzygnął hosting, bibliotekę interfejsu i pierwsze hasło (H1–H3) oraz dostęp klienta do wybranych produktów, a pierwszy krok aplikacji MVP, logowanie, jest zbudowany. Odpowiedzi są naniesione do `SPEC.md` 1.7 i pozostałych dokumentów. 2026-12-06 katalogi `app/` i `supabase/` trafiły na GitHub, aplikacja działa pod adresem `https://partpark-app.vercel.app`, a baza w projekcie Supabase `partpark` we Frankfurcie |
+| Co się zmieniło | Z 51 pozycji z poprzedniej wersji listy właściciel rozstrzygnął wszystkie decyzje (Z1–Z19) i odpowiedział na pytania O1–O11. Po kolejnych odpowiedziach doszły: limit 20 MB dla plików STEP (O6), prototyp w wersji 12 bez placów zabaw (P1) i pierwsze hasło e-mailem (H3). Potem właściciel rozstrzygnął hosting, bibliotekę interfejsu i pierwsze hasło (H1–H3) oraz dostęp klienta do wybranych produktów, a pierwszy krok aplikacji MVP, logowanie, jest zbudowany. Odpowiedzi są naniesione do `SPEC.md` 1.7 i pozostałych dokumentów. 2026-12-06 katalogi `app/` i `supabase/` trafiły na GitHub, aplikacja działa pod adresem `https://partpark-app.vercel.app`, a baza w projekcie Supabase `partpark` we Frankfurcie. Tego samego dnia pierwsze konto, administrator platformy, zalogowało się na prawdziwej bazie |
 | Co zostało | 2 otwarte pozycje, 11 czynności po stronie właściciela, 14 założeń do sprawdzenia |
 
 Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U** uzupełnienie w dokumencie, **S** sprawdzenie techniczne.
@@ -38,7 +38,7 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 7. **Załóż testowe konto gmail.com** dla wersji demo, gdy zacznie się budowa wysyłki. Hasła nie zapisuj w repozytorium.
 8. **Pliki STEP trzymaj poza repozytorium.** Repozytorium jest publiczne, a pliki producenta mogą być poufne. Jeśli leżą w `C:\0.Projekt\PartPark\`, podaj nazwę folderu, a dopiszę go do `.gitignore`.
 9. **Ustal, z którego konta idą wysyłki.** Git na Twoim komputerze loguje się do GitHuba jako Jseretny-hub, a to konto nie ma prawa zapisu do `Ynteres/PartPark`: `git push` kończy się błędem 403. Albo dodaj Jseretny-hub jako współpracownika repozytorium, albo zaloguj gita jako Ynteres.
-10. **Załóż pierwsze konta i sprawdź logowanie.** Supabase → Authentication → Users → zaproszenie na adres e-mail, potem wiersz w tabeli `profiles` według `app/README.md`, krok 3. Wbudowana poczta wysyła 2 wiadomości na godzinę. To jest zarazem próba S11 i S13. Mogę przejść to z Tobą w przeglądarce; adres e-mail, hasło i kod wpisujesz sam.
+10. **Załóż konta producenta i klienta.** Konto administratora już działa. Dla pozostałych ról: Supabase → Authentication → Users → zaproszenie na adres e-mail, potem wiersz w tabeli `profiles`, a dla klienta także w `client_product_access`, według `app/README.md`, krok 3. Wbudowana poczta wysyła 2 wiadomości na godzinę. To dokończy próbę S13. Zapytania SQL mogę wykonać za Ciebie; adres e-mail, hasło i kod wpisujesz sam.
 11. **Zdecyduj, co ze starym projektem Supabase `supabase-aqua-flame`.** Jest pusty, działa w USA (`us-east-1`) i jest podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta. Nie usuwałem go, bo usunięcia nie da się cofnąć.
 
 ## 3. Decyzje i odpowiedzi z 2026-12-05
@@ -117,18 +117,18 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 | U12 | Repozytorium | `.gitignore` obejmuje „Testy zespołowe”. Zmiany wysłane 2026-12-05. Wyrównanie folderu roboczego jest po Twojej stronie |
 | U13 | Ustawienia wdrożenia demo | Czekają na dane z panelu Vercel |
 | U14 | Prototyp w wersji 12 | Zmienione: źródła, plik gotowy do otwarcia, trzy oczekiwania w testach i opisy w dokumentach. Zestawy testów „Ścieżki” i „Układ” kończą się wynikiem `ALL OK`. Zestaw „Formularz” w zwykłym uruchomieniu zatrzymał się w przeglądarce testowej na limicie 30 s ładowania strony przy trzecim oknie, tak samo na pliku wersji 11; ten sam test uruchomiony z osobną przeglądarką dla każdego okna kończy się wynikiem `ALL OK` w pięciu oknach. |
-| U15 | Logowanie w aplikacji MVP | Zbudowane w `app/` i `supabase/`, wysłane na GitHub i wdrożone 2026-12-06. 10 testów reguł dostępu i 9 scenariuszy ekranów w przeglądarce kończy się powodzeniem. Na prawdziwym projekcie sprawdziłem bazę, reguły dostępu, nagłówki strony i ekran logowania; serwer logowania odpowiada. Samo logowanie czeka na pierwsze konto |
+| U15 | Logowanie w aplikacji MVP | Zbudowane w `app/` i `supabase/`, wysłane na GitHub i wdrożone 2026-12-06. 10 testów reguł dostępu i 9 scenariuszy ekranów w przeglądarce kończy się powodzeniem. Na prawdziwym projekcie sprawdziłem bazę, reguły dostępu, nagłówki strony i ekran logowania; serwer logowania odpowiada. Pierwsze konto, administrator platformy, zalogowało się 2026-12-06 i widzi ekran roli. Ekrany producenta i klienta czekają na konta |
 | U16 | Uruchomienie na Vercel i Supabase | Opisane w `app/README.md`: co jest uruchomione, jak to odtworzyć, które ustawienia zostały domyślne. Doszła druga migracja, która odbiera prawo wywołania funkcji `rls_auto_enable` |
 
 Do briefu doszedł ekran „Instrukcje wymiany” w części 4 oraz lista ustaleń z 2026-12-05 w części 6.
 
 ## 5. Do sprawdzenia przed budową
 
-S1, S2 i S10–S12 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych punktów nie potwierdziłem. Od 2026-12-06 jest prawdziwy projekt Supabase, więc S1, S11, S13 i S14 da się sprawdzić przy pierwszym koncie. S1, S2, S4–S6 i S9–S12 są też w `SPEC.md`, sekcja 6.
+S1, S2 i S10–S12 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych punktów nie potwierdziłem. Od 2026-12-06 jest prawdziwy projekt Supabase i pierwsze konto: S11 jest potwierdzone, a S1 i S13 częściowo. S1, S2, S4–S6 i S9–S12 są też w `SPEC.md`, sekcja 6.
 
 | Nr | Co sprawdzić |
 |---|---|
-| S1 | Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. **Potwierdzone w dokumentacji:** poziom logowania jest w polu `aal` tokenu, a reguła dostępu może wymagać `aal2`. Reguły są wgrane do projektu `partpark`. Zostaje próba z prawdziwym kontem |
+| S1 | Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. **Potwierdzone w dokumentacji:** poziom logowania jest w polu `aal` tokenu, a reguła dostępu może wymagać `aal2`. Reguły są wgrane do projektu `partpark`. **Sprawdzone 2026-12-06:** konto administratora po podaniu kodu widzi dane, a zapytanie bez logowania dostaje odmowę. Sesji z samym hasłem, bez kodu, na prawdziwej bazie nie sprawdzałem; ten przypadek pokrywają testy |
 | S2 | Supabase: limit czasu funkcji po stronie serwera i połączenia wychodzące do serwera poczty. **Z dokumentacji:** 150 sekund w planie darmowym, 400 sekund w płatnych; porty 25 i 587 są zablokowane, portu 465 dokumentacja nie wymienia. Wysyłka przez gmail.com wymaga próby na porcie 465 albo użycia API Gmail |
 | S3 | Claude AI: trafność szkicu modelu na rysunkach pilotażowych i warunki przetwarzania danych. Dotyczy dopiero N5 |
 | S4 | Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na Twoich plikach STEP |
@@ -138,9 +138,9 @@ S1, S2 i S10–S12 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałyc
 | S8 | Układ z czytnikiem ekranu. Nie był sprawdzany |
 | S9 | Gmail: logowanie konta technicznego hasłem aplikacji, dzienny limit wysyłki i zasady Google dla wiadomości wysyłanych przez program |
 | S10 | Drugi składnik z N8. **Z dokumentacji Supabase:** drugim składnikiem może być aplikacja uwierzytelniająca albo telefon (SMS, WhatsApp); telefon to płatny dodatek i wymaga dostawcy SMS. Kodu na e-mail jako drugiego składnika dokumentacja nie wymienia, więc wymagałby własnego rozwiązania |
-| S11 | Zaproszenia e-mailem. **Z dokumentacji Supabase:** wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP. Do sprawdzenia w projekcie: czy zaproszenie działa przy wyłączonej rejestracji |
+| S11 | Zaproszenia e-mailem. **Z dokumentacji Supabase:** wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP. **Sprawdzone 2026-12-06:** zaproszenie działa przy wyłączonej rejestracji |
 | S12 | Funkcje bezpieczeństwa zależne od planu Supabase. **Z dokumentacji:** ochrona przed hasłami z wycieków oraz limit czasu sesji i bezczynności po stronie serwera są w planie Pro. W planie darmowym bezczynność pilnuje aplikacja |
-| S13 | Logowanie na prawdziwym projekcie Supabase: zaproszenie, ustawienie hasła, kod QR i ekrany ról. Projekt, baza i ustawienia są gotowe. Samo logowanie sprawdzone dotąd tylko na atrapie i na bazie testowej |
+| S13 | Logowanie na prawdziwym projekcie Supabase: zaproszenie, ustawienie hasła, kod QR i ekrany ról. **Sprawdzone 2026-12-06 dla administratora:** zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran „Administracja platformy” z trzema produktami. Ekrany producenta i klienta sprawdzone dotąd tylko na atrapie i na bazie testowej |
 | S14 | Dwa ustawienia Supabase zostawione na wartościach domyślnych: „Enable magic links and email OTP” (włączone) oraz „Limit duration of AAL1 sessions”. Przed zmianą trzeba sprawdzić, czy nie blokują zaproszeń i pierwszego logowania |
 
 ## 6. Stan repozytorium i demo
@@ -152,7 +152,7 @@ Sprawdzone 2026-12-06.
 - **Demo.** Pod adresem `https://partpark-prototype.vercel.app/partpark-prototyp.html` działa prototyp w wersji 12: plik jest identyczny z `prototype\partpark-prototyp.html` w repozytorium, a katalog ma trzy produkty. Strona główna tego adresu zwraca błąd 404.
 - **Strona prototypu w Claude.** Pokazuje wersję 11. Zaktualizuję ją na Twoje polecenie.
 - **Aplikacja MVP na Vercel.** Projekt `partpark-app` w zespole PartPark, katalog `app`, adres `https://partpark-app.vercel.app`. Budowanie przechodzi, serwer wysyła nagłówki bezpieczeństwa z `vercel.json`. Ustawione są obie zmienne: adres bazy i klucz publiczny, który wpisałeś sam. Strona pokazuje ekran logowania, a w paczce aplikacji jest tylko klucz publiczny. Adresu kontaktowego na ekranie logowania na razie nie ma, zgodnie z Twoją decyzją.
-- **Baza na Supabase.** Projekt `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Pierwsza próba z ogólnym regionem „Europe” trafiła do Londynu, czyli poza UE; ten pusty projekt usunąłem za Twoją zgodą. Wgrane: obie migracje i dane pilotażu. W bazie są 4 tabele z RLS, 14 reguł dostępu, żadnych uprawnień dla niezalogowanych i sam odczyt dla zalogowanych. Rejestracja jest wyłączona, hasło ma co najmniej 12 znaków, adresy aplikacji są wpisane. Security Advisor pokazuje 0 błędów i 0 ostrzeżeń. Zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401). Kont jeszcze nie ma.
+- **Baza na Supabase.** Projekt `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Pierwsza próba z ogólnym regionem „Europe” trafiła do Londynu, czyli poza UE; ten pusty projekt usunąłem za Twoją zgodą. Wgrane: obie migracje i dane pilotażu. W bazie są 4 tabele z RLS, 14 reguł dostępu, żadnych uprawnień dla niezalogowanych i sam odczyt dla zalogowanych. Rejestracja jest wyłączona, hasło ma co najmniej 12 znaków, adresy aplikacji są wpisane. Security Advisor pokazuje 0 błędów i 0 ostrzeżeń. Zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401). Jest jedno konto: administrator platformy.
 - **Projekt Claude.** Dokumenty w projekcie mają te same zmiany. Plik `docs/zalacznik-erp-api.md` nadal w nim jest.
 
 ## 7. Wcześniejsze ustalenia
