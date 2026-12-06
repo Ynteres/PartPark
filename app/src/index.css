@@ -521,6 +521,164 @@ select:focus-visible {
   }
 }
 
+/* ---------- sBoM Studio: repozytorium, edytor elementu, publikacja ---------- */
+
+.repo,
+.kit,
+.changes {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repo li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.repo-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.repo-id span,
+.repo-ver,
+.changes span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.repo-ver {
+  font-variant-numeric: tabular-nums;
+}
+
+.ed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+}
+
+.ed h3 {
+  margin: 4px 0 0;
+  font: 600 0.95rem var(--display);
+}
+
+.ed-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 10px;
+}
+
+.ed-wide {
+  grid-column: 1 / -1;
+}
+
+.ed .primary {
+  width: auto;
+  align-self: flex-start;
+}
+
+.kit li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 118px auto;
+  gap: 6px 8px;
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.kit-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.kit input,
+.kit select {
+  padding: 6px 8px;
+}
+
+.ed-manual summary {
+  cursor: pointer;
+  color: var(--leaf);
+  font-weight: 600;
+}
+
+.ed-manual[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ed-manual .secondary {
+  justify-self: start;
+  margin-top: 8px;
+}
+
+.link.danger {
+  color: var(--danger);
+}
+
+.prow-meta .tag {
+  white-space: nowrap;
+}
+
+.changes li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.alert.block ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-weight: 400;
+}
+
+.notice.done {
+  background: var(--leaf-soft);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .repo li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .repo-id,
+  .repo-ver {
+    grid-column: 1 / -1;
+  }
+
+  .kit li {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+  }
+
+  .kit-name {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ---------- Ścieżka klienta: Produkt → Części ---------- */
 
 /* Ramka mieści się w oknie: nagłówek, pasek kroków, jeden ekran, pasek akcji. */
