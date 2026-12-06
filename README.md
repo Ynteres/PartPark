@@ -4,7 +4,7 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu: wskazuj�
 
 | | |
 |---|---|
-| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.9 i trzy kroki aplikacji MVP: logowanie z rolami, wdrożone na Vercel i Supabase, oraz ekrany klienta „Produkt” i „Części” i panel administratora „Konta i role”, które czekają na wdrożenie strony (2026-12-06) |
+| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.10 i cztery kroki aplikacji MVP: logowanie z rolami, wdrożone na Vercel i Supabase, oraz ekrany klienta „Produkt” i „Części”, panel administratora „Konta i role” i sBoM Studio producenta (Repozytorium, Przegląd, Publikacja), które czekają na wdrożenie strony (2026-12-06) |
 | Charakter | Projekt szkoleniowy. Wszystkie dane w prototypie są fikcyjne |
 | Co jest w repozytorium | Prototyp (źródła, plik gotowy do otwarcia, testy), aplikacja MVP z logowaniem, baza i dokumentacja |
 | Czego jeszcze nie ma | Konta producenta oraz kolejnych ekranów aplikacji MVP: zapytania ofertowego, potwierdzenia i sBoM Studio |
@@ -66,7 +66,7 @@ PartPark/
 
 ## Aplikacja MVP
 
-Pierwszy krok to logowanie e-mailem, hasłem i kodem z aplikacji uwierzytelniającej dla trzech ról: klienta, producenta i administratora platformy. Drugi to początek ścieżki klienta: katalog i model serwisowy 3D, na którym klient zaznacza części i widzi komplet z cenami poglądowymi. Trzeci to panel administratora: administrator PartPark nadaje w aplikacji role Klient albo Producent. Klient widzi wszystkie opublikowane produkty, a producent tylko produkty i dane swojego producenta. Baza ma dane pilotażu (trzy produkty z prototypu) i dane przykładowe „Rowery”: cztery rowery Producenta E z sBoM, cenami, kompletami i instrukcjami wymiany. Opis zabezpieczeń, testów i uruchomienia na Supabase i Vercel jest w [app/README.md](./app/README.md).
+Pierwszy krok to logowanie e-mailem, hasłem i kodem z aplikacji uwierzytelniającej dla trzech ról: klienta, producenta i administratora platformy. Drugi to początek ścieżki klienta: katalog i model serwisowy 3D, na którym klient zaznacza części i widzi komplet z cenami poglądowymi. Trzeci to panel administratora: administrator PartPark nadaje w aplikacji role Klient albo Producent. Klient widzi wszystkie opublikowane produkty, a producent tylko produkty i dane swojego producenta. Czwarty to sBoM Studio właściciela produktu: repozytorium modeli, przegląd części z indeksem, ceną i kompletem oraz publikacja wersji sBoM; producent pracuje na wersji roboczej i zmienia tylko swoje produkty. Baza ma dane pilotażu (trzy produkty z prototypu) i dane przykładowe „Rowery”: cztery rowery Producenta E z sBoM, cenami, kompletami i instrukcjami wymiany. Opis zabezpieczeń, testów i uruchomienia na Supabase i Vercel jest w [app/README.md](./app/README.md).
 
 Aplikacja jest wdrożona pod adresem https://partpark-app.vercel.app. Baza działa w projekcie Supabase we Frankfurcie. Konta administratora platformy i klienta zalogowały się 2026-12-06. Kolejne konta administrator PartPark zaprasza w panelu Supabase, a role nadaje im w aplikacji.
 

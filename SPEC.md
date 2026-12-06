@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.9 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany), 2026-12-06 |
+| Wersja | 1.10 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma ekrany Repozytorium, Przegląd i Publikacja), 2026-12-06 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -257,6 +257,7 @@ Lista wyboru roli ma trzy pozycje: Bez roli, Klient, Producent. Roli administrat
 - Kierunek: **aplikacja z bazą.** Zapleczem jest Supabase: baza, logowanie z MFA, pliki modeli i funkcje po stronie serwera do wysyłki poczty. Aplikacja działa w przeglądarce: React z TypeScript, hosting na Vercel jako osobny projekt obok demo. Etapem 0 jest demo prototypu bez bazy, które działa na Vercel.
   - Pierwszy krok jest zbudowany 2026-12-05 i wdrożony 2026-12-06: logowanie dla klienta, producenta i administratora platformy w katalogu `app/` oraz tabele i reguły dostępu w `supabase/`. Aplikacja działa pod adresem https://partpark-app.vercel.app, a baza w projekcie Supabase we Frankfurcie. Konta administratora platformy i klienta zalogowały się na prawdziwej bazie.
   - Drugi krok jest zbudowany 2026-12-06: ścieżka klienta do kroku „Części” (US2, US3, US4 bez zapytania) oraz ekran „Konta i role” (US11). Tabele i reguły dostępu są wykonane w projekcie Supabase tego samego dnia. Strona pokaże oba ekrany po wdrożeniu z gałęzi `main`: 2026-12-06 wyczerpał się dzienny limit wdrożeń planu darmowego Vercel.
+  - Trzeci krok jest zbudowany 2026-12-06: sBoM Studio dla właściciela produktu, ekrany Repozytorium, Przegląd i Publikacja (US7 K1, US8, US9) dla modeli, które są już w bazie. Właściciel produktu pracuje na wersji roboczej, której klient nie widzi; do katalogu klientów zmiany przenosi dopiero publikacja. Import pliku STEP (US7 K2–K4) i ekran „Cennik” są następnymi etapami.
   - Kod aplikacji powstaje w repozytorium `Ynteres/PartPark`, w nowym katalogu obok `prototype/`.
   - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB. Próba odbywa się na plikach STEP, które właściciel PartPark ma lokalnie.
   - Role Klient i Producent, razem z przypisaniem producenta, administrator PartPark nadaje w aplikacji. Zaproszenia, role administratorów, domyślne dane firmy oraz reset hasła i MFA obsługuje w panelu Supabase.
