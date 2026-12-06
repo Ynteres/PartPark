@@ -4,10 +4,10 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu: wskazuj�
 
 | | |
 |---|---|
-| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.7 i pierwszy krok aplikacji MVP: logowanie z rolami, wdrożone na Vercel i Supabase (2026-12-06) |
+| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.7 i dwa kroki aplikacji MVP: logowanie z rolami, wdrożone na Vercel i Supabase, oraz ekrany klienta „Produkt” i „Części”, które czekają na wdrożenie (2026-12-06) |
 | Charakter | Projekt szkoleniowy. Wszystkie dane w prototypie są fikcyjne |
 | Co jest w repozytorium | Prototyp (źródła, plik gotowy do otwarcia, testy), aplikacja MVP z logowaniem, baza i dokumentacja |
-| Czego jeszcze nie ma | Konta producenta oraz kolejnych ekranów aplikacji MVP: modelu serwisowego, zapytania ofertowego i sBoM Studio |
+| Czego jeszcze nie ma | Konta producenta oraz kolejnych ekranów aplikacji MVP: zapytania ofertowego, potwierdzenia i sBoM Studio |
 
 ## Jak obejrzeć prototyp
 
@@ -66,7 +66,7 @@ PartPark/
 
 ## Aplikacja MVP
 
-Pierwszy krok to logowanie e-mailem, hasłem i kodem z aplikacji uwierzytelniającej dla trzech ról: klienta, producenta i administratora platformy. Opis zabezpieczeń, testów i uruchomienia na Supabase i Vercel jest w [app/README.md](./app/README.md).
+Pierwszy krok to logowanie e-mailem, hasłem i kodem z aplikacji uwierzytelniającej dla trzech ról: klienta, producenta i administratora platformy. Drugi to początek ścieżki klienta: katalog i model serwisowy 3D, na którym klient zaznacza części i widzi komplet z cenami poglądowymi. Opis zabezpieczeń, testów i uruchomienia na Supabase i Vercel jest w [app/README.md](./app/README.md).
 
 Aplikacja jest wdrożona pod adresem https://partpark-app.vercel.app. Baza działa w projekcie Supabase we Frankfurcie. Konta administratora platformy i klienta zalogowały się 2026-12-06. Kolejne konta zakłada administrator PartPark zaproszeniem.
 
