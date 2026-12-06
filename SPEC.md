@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.8 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06), 2026-12-06 |
+| Wersja | 1.9 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany), 2026-12-06 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -24,7 +24,7 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu, którzy 
   - **Administrator PartPark:** zaprasza nowe konta i nadaje im role. Rolę Klient albo Producent nadaje w aplikacji, na ekranie „Konta i role”; przy roli Producent wskazuje producenta, do którego należy konto właściciela produktu. Zaproszenie, rolę administratora producenta (po nominacji) i domyślne dane firmy klienta ustawia w panelu Supabase. Resetuje też hasło albo aplikację uwierzytelniającą użytkownika, który stracił dostęp.
   - **Biuro obsługi klienta (BOK) producenta:** odbiera zapytanie e-mailem i przesyła ostateczną ofertę. Pracuje poza aplikacją.
 - Ograniczenia (czas, dane, dostęp, liczba użytkowników):
-  - Liczba użytkowników: ok. 500 klientów łącznie, ok. 100 pracuje online w ciągu dnia. Na starcie MVP w aplikacji jest od jednego do trzech producentów, a największy ma do 20 produktów. Pilotaż nie obejmuje placów zabaw. Dane pilotażu to trzy produkty z prototypu w wersji 12: wózek paletowy Producenta B, krzesło obrotowe Producenta C i pompa odśrodkowa Producenta D.
+  - Liczba użytkowników: ok. 500 klientów łącznie, ok. 100 pracuje online w ciągu dnia. Na starcie MVP w aplikacji jest od jednego do trzech producentów, a największy ma do 20 produktów. Pilotaż nie obejmuje placów zabaw. Dane pilotażu to trzy produkty z prototypu w wersji 12: wózek paletowy Producenta B, krzesło obrotowe Producenta C i pompa odśrodkowa Producenta D. Poza danymi pilotażu baza ma dane przykładowe z kategorii „Rowery” (decyzja właściciela PartPark z 2026-12-06): rower górski, szosowy, turystyczny i dziecięcy Producenta E, każdy z sBoM, cenami poglądowymi, kompletami i instrukcjami wymiany. Te dane też są fikcyjne.
   - Dostęp: logowanie hasłem i kodem z aplikacji uwierzytelniającej (MFA). Konta zaprasza administrator PartPark w panelu Supabase, a role nadaje w aplikacji. Klient widzi wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. To decyzja właściciela PartPark z 2026-12-06; zastępuje decyzję z 2026-12-05, według której klient widział tylko produkty wskazane mu przez administratora. Klient nie widzi ekranów sBoM Studio ani modułu administratora. Właściciel produktu widzi wyłącznie dane swojego producenta: produktów, części, kompletów, cen i kont innych producentów nie widzi. Konto bez roli nie widzi żadnych danych.
   - Pierwsze hasło: nowy użytkownik dostaje e-mailem jednorazowy link zaproszenia i sam ustawia hasło, co najmniej 12 znaków. Hasło nie jest wysyłane pocztą. Ta decyzja właściciela PartPark z 2026-12-05 zastępuje wcześniejszą, o haśle w wiadomości.
   - Utrata dostępu: hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark. Ekran logowania podaje adres, pod który użytkownik ma napisać.
@@ -53,7 +53,7 @@ Must-have to funkcje, bez których klient nie przejdzie głównej ścieżki z se
 | M6 Wysyłka zapytania e-mailem do BOK producenta z konta pocztowego platformy, z plikami XML i PDF; gdy serwer odrzuci wiadomość, informacja dla klienta o kontakcie z BOK i pobranie plików (dotyczy: Ewa, Cezary) | N6 Opcjonalna integracja z ERP w zakresie indeksów i cen oraz jej konfiguracja w module administratora | Widok „Zbiorczo po indeksach”, „Kopiuj listę indeksów”, autoobrót i wyszarzanie niezaznaczonych części — są w prototypie, nie ma ich w briefie |
 | M7 Potwierdzenie: podgląd i pobranie plików PDF i XML (K4) (dotyczy: Ewa, Cezary) | N7 wypadł z zakresu 2026-12-06: klient widzi wszystkie opublikowane produkty, więc wniosek o dostęp do produktów kolejnego producenta nie ma zastosowania | Lista „Moje zapytania” z historią i statusem — nie ma jej w briefie |
 | M8 sBoM Studio: repozytorium modeli i import modelu z pliku STEP do 20 MB (S1) | N8 Ustawienia MFA w module administratora: wybór drugiego składnika spośród kodu na e-mail, kodu SMS i aplikacji uwierzytelniającej | Ponawianie wysyłki, log doręczeń i wiadomość testowa w ustawieniach poczty — nie ma ich w briefie |
-| M9 sBoM Studio: zatwierdzanie części, indeks, cena poglądowa, komplet, indeksy dopisywane ręcznie (S2) | N9 Instrukcje wymiany dla zaznaczonych części (ekran „Instrukcje” z prototypu) | Zaproszenia i odbieranie dostępu przez administratora producenta — konta zakłada administrator PartPark |
+| M9 sBoM Studio: zatwierdzanie części, indeks, cena poglądowa, komplet, indeksy dopisywane ręcznie (S2) | N9 Instrukcje wymiany dla zaznaczonych części (ekran „Instrukcje” z prototypu); tabela instrukcji i instrukcje dla rowerów są w bazie od 2026-12-06, ekranu jeszcze nie ma | Zaproszenia i odbieranie dostępu przez administratora producenta — konta zakłada administrator PartPark |
 | M10 sBoM Studio: publikacja wersji sBoM z cenami; część bez indeksu albo bez ceny blokuje publikację (S3) | N10 Własny serwer pocztowy producenta konfigurowany w module administratora | Dziennik zdarzeń — nie ma go w briefie |
 | M11 Moduł administratora: adres BOK | N11 Zapraszanie kont, domyślne dane firmy i rola administratora producenta na ekranie „Konta i role” (w MVP w panelu Supabase) | Limit miesięczny, licznik zużycia i test połączenia API Claude; propozycje części i kompletów od Claude dla modelu ze STEP — nie ma ich w briefie |
 | M12 Konta i role: administrator PartPark zaprasza konta i wpisuje domyślne dane firmy w panelu Supabase, a rolę Klient albo Producent nadaje w aplikacji, na ekranie „Konta i role”; nowy użytkownik dostaje e-mailem jednorazowy link i sam ustawia hasło | — | Logowanie kontem firmowym (SSO) — nie ma go w briefie |
@@ -125,7 +125,7 @@ To samo logowanie obowiązuje właściciela produktu, administratora producenta 
 Jako klient chcę wybrać produkt z katalogu, żeby otworzyć jego model serwisowy.
 
 - K1 Otwieram katalog → widzę karty wszystkich opublikowanych produktów, z nazwą, producentem, kodem oraz wersją i datą sBoM.  
-  Sprawdzam: na danych pilotażu loguję się kontem klienta; zaliczone, gdy widzę 3 karty (wózek paletowy, krzesło obrotowe, pompa), a na karcie pompy kod HT-50-160.
+  Sprawdzam: na danych pilotażu i danych przykładowych loguję się kontem klienta; zaliczone, gdy widzę 7 kart (wózek paletowy, krzesło obrotowe, pompa i cztery rowery), a na karcie pompy kod HT-50-160.
 - K2 Klikam kartę produktu → widzę model tego produktu i wiersz „Krok 2 z 4 · Części”.  
   Sprawdzam: klikam kartę pompy na telefonie; zaliczone, gdy widzę model pompy i jej nazwę nad modelem.
 - K3 Właściciel produktu zaimportował model, ale go nie opublikował → nie widzę karty tego produktu.  
@@ -240,7 +240,7 @@ Danych konta pocztowego platformy w module nie widać. W wersji demo wszystkie z
 Jako administrator PartPark chcę nadawać kontom role, żeby klient widział katalog, a producent wyłącznie dane swojego producenta.
 
 - K1 Wybieram kontu rolę „Klient” i klikam „Zapisz” → to konto po zalogowaniu widzi w katalogu wszystkie opublikowane produkty.  
-  Sprawdzam: na danych pilotażu nadaję rolę kontu bez roli i loguję się nim; zaliczone, gdy widzę 3 karty (wózek paletowy, krzesło obrotowe, pompa).
+  Sprawdzam: na danych pilotażu i danych przykładowych nadaję rolę kontu bez roli i loguję się nim; zaliczone, gdy widzę 7 kart (wózek paletowy, krzesło obrotowe, pompa i cztery rowery).
 - K2 Wybieram kontu rolę „Producent”, wskazuję Producenta D i klikam „Zapisz” → to konto po zalogowaniu widzi sBoM Studio tylko z modelami Producenta D.  
   Sprawdzam: loguję się tym kontem; zaliczone, gdy na pierwszym ekranie widzę pompę, a nie widzę wózka paletowego Producenta B ani krzesła Producenta C.
 - K3 Konto Producenta B pyta bazę o dane Producenta D → nie dostaje żadnego wiersza: producenta, produktu, części, kompletu, indeksu z ceną ani konta.  
