@@ -1,12 +1,13 @@
-// Testy ekranów logowania w przeglądarce (Playwright, Chromium).
+// Testy ekranów w przeglądarce (Playwright, Chromium): logowanie i ścieżka klienta „Produkt → Części”.
 // Aplikacja jest budowana i podawana z nagłówkami z vercel.json, razem z Content-Security-Policy.
 // Supabase zastępuje atrapa odpowiedzi HTTP w tym pliku: testy sprawdzają zachowanie ekranów,
 // a reguły dostępu w bazie sprawdza osobno tests/rls.test.mjs.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, existsSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PGlite } from '@electric-sql/pglite'
 import { chromium } from 'playwright'
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -32,6 +33,8 @@ execFileSync('npx', ['vite', 'build', '--outDir', 'dist-test', '--logLevel', 'er
     VITE_SUPABASE_URL: API,
     VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_wartosc_testowa',
     VITE_ADMIN_CONTACT_EMAIL: 'administrator@partpark.example',
+    // Udostępnia testom scenę modelu (window.__viewer), żeby mogły kliknąć konkretną część.
+    VITE_E2E: '1',
   },
 })
 const HEADERS = Object.fromEntries(
@@ -56,10 +59,44 @@ const jwt = (user, aal) => {
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.podpis`
 }
 const PRODUCTS = [
-  { id: 'p1', code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', producers: { name: 'Producent B' } },
-  { id: 'p2', code: 'ER-300', name: 'Krzesło obrotowe Ergo 300', producers: { name: 'Producent C' } },
-  { id: 'p3', code: 'HT-50-160', name: 'Pompa odśrodkowa HT 50-160', producers: { name: 'Producent D' } },
+  { id: 'p1', code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', sbom_version: 2, sbom_published_on: '2026-11-03', producers: { name: 'Producent B' } },
+  { id: 'p2', code: 'ER-300', name: 'Krzesło obrotowe Ergo 300', sbom_version: 7, sbom_published_on: '2026-11-15', producers: { name: 'Producent C' } },
+  { id: 'p3', code: 'HT-50-160', name: 'Pompa odśrodkowa HT 50-160', sbom_version: 4, sbom_published_on: '2026-11-12', producers: { name: 'Producent D' } },
 ]
+
+// Części, komplety i kształty modeli pochodzą z prawdziwych plików supabase/migrations i supabase/seed.sql,
+// wczytanych do bazy w pamięci. Atrapa oddaje je w takim kształcie, w jakim zwraca je Data API.
+async function pilotParts() {
+  const root = join(APP, '..', 'supabase')
+  const pg = new PGlite()
+  await pg.exec(`
+    create role anon nologin; create role authenticated nologin; create schema auth;
+    create table auth.users (id uuid primary key, email text);
+    create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+    grant usage on schema auth, public to anon, authenticated;`)
+  for (const f of readdirSync(join(root, 'migrations')).sort()) await pg.exec(readFileSync(join(root, 'migrations', f), 'utf8'))
+  await pg.exec(readFileSync(join(root, 'seed.sql'), 'utf8'))
+  const { rows } = await pg.query(`
+    select pr.code as product_code, p.id, p.key, p.group_name, p.name, p.is_spare, p.index_code,
+           p.price_net::float8 as price_net, p.explode, p.geometry, p.sort_order,
+           coalesce((
+             select json_agg(json_build_object(
+               'kit_part_id', k.kit_part_id, 'quantity', k.quantity::float8, 'required', k.required, 'sort_order', k.sort_order,
+               'item', case when s.id is null then null
+                            else json_build_object('code', s.code, 'name', s.name, 'price_net', s.price_net::float8) end)
+               order by k.sort_order)
+             from public.part_kit_items k left join public.service_items s on s.id = k.service_item_id
+             where k.part_id = p.id), '[]'::json) as kit
+    from public.parts p join public.products pr on pr.id = p.product_id
+    order by pr.code, p.sort_order`)
+  await pg.close()
+  const byCode = {}
+  for (const { product_code, ...row } of rows) (byCode[product_code] ??= []).push(row)
+  return byCode
+}
+const PARTS = await pilotParts()
+const partId = (code, key) => PARTS[code].find((p) => p.key === key).id
 function freshDb() {
   const u = (id, email, role, see, factor = true) => ({ id, email, role, see, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
   return {
@@ -136,6 +173,10 @@ async function handle(route, db) {
     if (url.searchParams.get('user_id')) return send(200, me.role ? [{ role: me.role }] : [])
     return send(200, me.role === 'administrator' ? db.users.filter((x) => x.role).map((x) => ({ role: x.role })) : [{ role: me.role }])
   }
+  if (path === '/rest/v1/parts') {
+    const product = PRODUCTS.find((p) => 'eq.' + p.id === url.searchParams.get('product_id'))
+    return send(200, claims.aal === 'aal2' && product && me.see.includes(product.id) ? PARTS[product.code] : [])
+  }
   if (path === '/rest/v1/products') {
     return send(200, claims.aal === 'aal2' ? PRODUCTS.filter((p) => me.see.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl')) : [])
   }
@@ -146,8 +187,8 @@ async function handle(route, db) {
 // Domyślnie Chromium pobrane przez Playwright. Zmienna PW_CHANNEL wybiera przeglądarkę z systemu
 // (msedge albo chrome), gdy Chromium nie da się pobrać.
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {})
-async function open(path = '/', { offline = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })
+async function open(path = '/', { offline = false, viewport = { width: 390, height: 844 } } = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })
   const db = freshDb()
   const problems = []
   await ctx.route(API + '/**', (route) => (offline ? route.abort('internetdisconnected') : handle(route, db)))
@@ -348,6 +389,7 @@ await scenario('link zaproszenia: ustawienie hasła, potem aplikacja uwierzyteln
   await t.page.waitForSelector('.qr img')
   await t.code()
   await waitTitle(t, 'Katalog')
+  await t.page.waitForSelector('.products li')
   ok((await t.page.locator('body').innerText()).includes('Krzesło obrotowe Ergo 300'), 'zaproszony klient nie widzi swojego produktu')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
@@ -394,6 +436,106 @@ await scenario('konto bez roli widzi informację i żadnych produktów; „Wró�
   await b.page.reload()
   await waitTitle(b, 'Zaloguj się')
   await b.ctx.close()
+})
+
+await scenario('klient na komputerze: karta produktu otwiera model, część z kompletem, ceny poglądowe', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('klient@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'Katalog')
+  const text = () => t.page.locator('body').innerText()
+  const now = () => t.page.locator('.st-now').innerText()
+  ok((await now()).startsWith('Krok 1 z 4 · Produkt'), 'pasek kroków na katalogu: ' + (await now()))
+  ok((await t.page.locator('.card-btn').innerText()).includes('sBoM v4 · 12.11.2026'), 'wersja i data sBoM na karcie')
+  ok(await t.page.locator('.actbar .primary').isDisabled(), '„Dalej: części” aktywne bez wybranego produktu')
+  await t.page.click('.card-btn')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok((await now()).startsWith('Krok 2 z 4 · Części'), 'pasek kroków po kliknięciu karty: ' + (await now()))
+  ok((await text()).includes('Kliknij lub dotknij części, aby dodać ją do zapytania'), 'podpowiedź pod modelem')
+  const next = t.page.locator('.actbar .primary')
+  ok((await next.innerText()) === 'Dalej: zapytanie' && (await next.isDisabled()) && (await next.getAttribute('title')) === 'Najpierw zaznacz co najmniej jedną część', 'przycisk „Dalej: zapytanie” bez zaznaczenia')
+  ok((await t.page.locator('.prow').count()) === 6, 'lista części zamiennych pompy: ' + (await t.page.locator('.prow').count()))
+  ok(!(await text()).includes('Rama fundamentowa'), 'element, który nie jest częścią zamienną, jest na liście')
+  await snap(t, '7-czesci-komputer')
+
+  // Rozsunięcie i powrót.
+  await t.page.click('.model-head .secondary')
+  ok((await t.page.locator('.model-head .secondary').innerText()) === 'Złóż model', 'napis przycisku po rozsunięciu')
+  await t.page.click('.model-head .secondary')
+  await t.page.waitForTimeout(900)
+
+  // Kliknięcie korpusu na modelu.
+  const point = await t.page.evaluate((id) => window.__viewer.screenPoint(id), partId('HT-50-160', 'casing'))
+  await t.page.mouse.click(point.x, point.y)
+  await t.page.waitForSelector('.sb-main')
+  ok((await t.page.locator('.sb-txt').innerText()).includes('Korpus spiralny DN65/DN50'), 'pasek po kliknięciu modelu: ' + (await t.page.locator('.sb-txt').innerText()))
+  ok((await t.page.locator('.st-count').innerText()).replace(/\s+/g, ' ') === 'Zaznaczone: 1', 'licznik po kliknięciu modelu')
+  await t.page.click('.sb-acts button:has-text("Cofnij")')
+  ok((await t.page.locator('.st-count').innerText()).replace(/\s+/g, ' ') === 'Zaznaczone: 0', 'licznik po „Cofnij”')
+
+  // Wirnik z listy: komplet 4 pozycji, razem ok. 1099,40 zł (SPEC, US4).
+  await t.page.click('.prow:has-text("Wirnik")')
+  // Kwoty mają twardą spację przed „zł”, więc porównania idą po zamianie odstępów na zwykłe spacje.
+  const flat = (s) => s.replace(/\s+/g, ' ')
+  const bar = async () => flat(await t.page.locator('.selbar').innerText())
+  ok((await bar()).includes('Wirnik Ø160, brąz') && (await bar()).includes('HT-50-02') && (await bar()).includes('ok. 690,00 zł') && (await bar()).includes('+ 4 poz. kompletu'), 'pasek wirnika: ' + (await bar()))
+  ok((await t.page.locator('.prow[aria-pressed=true]').count()) === 1, 'zaznaczenie na liście')
+  await t.page.click('.sb-acts button:has-text("Komplet")')
+  ok((await t.page.locator('.sb-list li').count()) === 4, 'pozycje kompletu wirnika')
+  ok((await bar()).includes('Część z kompletem: ok. 1099,40 zł'), 'suma części z kompletem: ' + (await bar()))
+  const info = async () => flat(await t.page.locator('.act-info').innerText())
+  ok((await info()).includes('Zaznaczone: 1 · indeksy: 5 szacunkowo netto ok. 1099,40 zł · ceny poglądowe'), 'pasek akcji: ' + (await info()))
+  ok((await next.isDisabled()) && (await next.getAttribute('title')).includes('następnej wersji'), 'przycisk „Dalej: zapytanie” po zaznaczeniu')
+
+  // Uszczelnienie zaznaczone osobno nie liczy się drugi raz w komplecie wirnika.
+  await t.page.click('.prow:has-text("Uszczelnienie mechaniczne")')
+  await t.page.click('.tab-sel')
+  ok((await t.page.locator('.tab-sel').innerText()) === 'Zaznaczone (2)', 'licznik na zakładce: ' + (await t.page.locator('.tab-sel').innerText()))
+  ok((await t.page.locator('.sel-list li').count()) === 2, 'lista „Zaznaczone”')
+  // 690 + 11 + 3,60 + 9,80 (wirnik bez uszczelnienia) + 385 + 9,80 + 11 + 29 (uszczelnienie z kompletem) = 1149,20
+  ok((await info()).includes('Zaznaczone: 2') && (await info()).includes('ok. 1149,20 zł'), 'suma po zaznaczeniu uszczelnienia osobno: ' + (await info()))
+  await t.page.click('.sel-list li:has-text("Uszczelnienie") button')
+  ok((await info()).includes('ok. 1099,40 zł'), 'suma po usunięciu uszczelnienia: ' + (await info()))
+
+  // Powrót do katalogu i z powrotem: zaznaczenie zostaje.
+  await t.page.click('.actbar .secondary')
+  await waitTitle(t, 'Katalog')
+  ok((await text()).includes('otwarty: Pompa odśrodkowa HT 50-160'), 'pasek akcji na katalogu po otwarciu produktu')
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok((await t.page.locator('.st-count').innerText()).replace(/\s+/g, ' ') === 'Zaznaczone: 1', 'zaznaczenie po powrocie')
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+  ok(t.rest().filter((c) => c.path === '/rest/v1/parts').length === 1, 'model pobrany więcej niż raz')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone', async () => {
+  const t = await open()
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('klient@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'Katalog')
+  await t.page.click('.card-btn')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  const tabs = await t.page.locator('.tab:visible').allInnerTexts()
+  ok(tabs.join('|') === 'Model|Lista części|Zaznaczone (0)', 'zakładki na telefonie: ' + tabs.join('|'))
+  ok((await t.page.locator('.viewer').isVisible()) && !(await t.page.locator('.side').isVisible()), 'na zakładce „Model” widać listę albo nie widać modelu')
+  await t.page.click('.tab-list')
+  ok(!(await t.page.locator('.viewer').isVisible()) && (await t.page.locator('.prow').first().isVisible()), 'zakładka „Lista części”')
+  await t.page.click('.prow:has-text("Wirnik")')
+  ok((await t.page.locator('.tab-sel').innerText()) === 'Zaznaczone (1)', 'licznik zakładki po zaznaczeniu')
+  await t.page.click('.tab-model')
+  await t.page.waitForSelector('.sb-main')
+  ok((await t.page.locator('.selbar').innerText()).includes('Wirnik Ø160, brąz'), 'pasek pod modelem po zaznaczeniu z listy')
+  await snap(t, '8-czesci-telefon')
+  const fits = await t.page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)
+  ok(fits, 'ekran „Części” nie mieści się w oknie telefonu')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
 })
 
 await browser.close()

@@ -87,6 +87,22 @@ async function widok(claims) {
 
 const NIC = { produkty: [], producenci: [], profile: 0, dostep: 0 }
 
+// Dane ścieżki klienta: części, komplety i indeksy serwisowe widoczne dla danego tokenu.
+async function czesci(claims) {
+  return jako(claims, async (tx) => ({
+    produkty: (
+      await tx.query(
+        `select distinct pr.code from public.parts p join public.products pr on pr.id = p.product_id order by 1`,
+      )
+    ).rows.map((r) => r.code),
+    czesci: (await tx.query('select id from public.parts')).rows.length,
+    komplety: (await tx.query('select id from public.part_kit_items')).rows.length,
+    indeksy: (await tx.query('select id from public.service_items')).rows.length,
+  }))
+}
+
+const BEZ_CZESCI = { produkty: [], czesci: 0, komplety: 0, indeksy: 0 }
+
 test('klient widzi tylko wskazany produkt, jego producenta, swój profil i swój dostęp', async () => {
   assert.deepEqual(await widok(token(U.klientPompa)), {
     produkty: ['HT-50-160'],
@@ -183,6 +199,122 @@ test('konto producenta musi mieć producenta, a pozostałe role nie mogą go mie
   )
 })
 
+test('dane pilotażu: 25 części zamiennych, wirnik pompy z kompletem za 1099,40 zł', async () => {
+  const { rows } = await db.query(`
+    select count(*) filter (where is_spare)::int as zamienne, count(*)::int as elementy from public.parts`)
+  assert.deepEqual(rows[0], { zamienne: 25, elementy: 32 })
+  const kit = await db.query(`
+    select p.price_net + sum(k.quantity * coalesce(s.price_net, kp.price_net)) as razem, count(*)::int as pozycje
+    from public.parts p
+    join public.part_kit_items k on k.part_id = p.id
+    left join public.service_items s on s.id = k.service_item_id
+    left join public.parts kp on kp.id = k.kit_part_id
+    where p.key = 'imp'
+    group by p.price_net`)
+  assert.equal(Number(kit.rows[0].razem), 1099.4)
+  assert.equal(kit.rows[0].pozycje, 4)
+})
+
+test('klient widzi części, komplety i indeksy tylko wskazanego produktu', async () => {
+  const pompa = await czesci(token(U.klientPompa))
+  assert.deepEqual(pompa.produkty, ['HT-50-160'])
+  assert.equal(pompa.czesci, 10)
+  const wozek = await czesci(token(U.klientWozek))
+  assert.deepEqual(wozek.produkty, ['PT-2500'])
+  assert.equal(wozek.czesci, 10)
+  // Indeksy serwisowe: tylko te z kompletów widocznych części, w cenniku tego producenta.
+  const indeksy = await jako(token(U.klientPompa), async (tx) =>
+    (
+      await tx.query(
+        `select distinct pr.name from public.service_items s join public.producers pr on pr.id = s.producer_id`,
+      )
+    ).rows.map((r) => r.name),
+  )
+  assert.deepEqual(indeksy, ['Producent D'])
+  assert.ok(pompa.komplety > 0 && pompa.indeksy > 0)
+  assert.notEqual(pompa.komplety, wozek.komplety)
+})
+
+test('klient nie widzi produktu bez opublikowanej wersji sBoM ani jego części', async () => {
+  await db.exec(`
+    insert into public.products (producer_id, code, name)
+      select id, 'HT-ROBOCZY', 'Model roboczy' from public.producers where name = 'Producent D';
+    insert into public.parts (product_id, key, group_name, name)
+      select id, 'x', 'Grupa', 'Element roboczy' from public.products where code = 'HT-ROBOCZY';
+    insert into public.client_product_access (client_id, product_id)
+      select '${U.klientPompa}', id from public.products where code = 'HT-ROBOCZY';
+  `)
+  try {
+    const klient = await czesci(token(U.klientPompa))
+    assert.deepEqual(klient.produkty, ['HT-50-160'])
+    assert.equal(klient.czesci, 10)
+    assert.deepEqual((await widok(token(U.klientPompa))).produkty, ['HT-50-160'])
+    assert.deepEqual((await widok(token(U.producentD))).produkty, ['HT-50-160', 'HT-ROBOCZY'])
+    assert.equal((await czesci(token(U.producentD))).czesci, 11)
+  } finally {
+    await db.exec(`delete from public.products where code = 'HT-ROBOCZY'`)
+  }
+})
+
+test('producent widzi części i indeksy swojego producenta, administrator wszystkie', async () => {
+  const b = await czesci(token(U.producentB))
+  assert.deepEqual(b.produkty, ['PT-2500'])
+  assert.equal(b.indeksy, 10)
+  const wszystko = await czesci(token(U.admin))
+  assert.deepEqual(wszystko, { produkty: ['ER-300', 'HT-50-160', 'PT-2500'], czesci: 32, komplety: 48, indeksy: 28 })
+})
+
+test('bez drugiego składnika i bez profilu nikt nie widzi części, kompletów ani indeksów', async () => {
+  for (const id of [U.klientPompa, U.producentB, U.admin]) {
+    assert.deepEqual(await czesci(token(id, 'aal1')), BEZ_CZESCI)
+  }
+  assert.deepEqual(await czesci(token(U.bezProfilu)), BEZ_CZESCI)
+  for (const sql of ['select * from public.parts', 'select * from public.part_kit_items', 'select * from public.service_items']) {
+    await assert.rejects(jako(null, (tx) => tx.query(sql)), /permission denied/, sql)
+  }
+})
+
+test('zalogowany użytkownik nie zmieni części, kompletów ani cen', async () => {
+  const proby = [
+    [U.producentD, `update public.parts set price_net = 1`],
+    [U.klientPompa, `delete from public.part_kit_items`],
+    [U.admin, `update public.service_items set price_net = 0`],
+    [U.admin, `update public.products set sbom_version = 99`],
+  ]
+  for (const [id, sql] of proby) {
+    await assert.rejects(jako(token(id), (tx) => tx.query(sql)), /permission denied/, sql)
+  }
+})
+
+test('komplet: tylko dla części zamiennej, z elementem tego samego modelu i indeksem tego samego producenta', async () => {
+  const id = async (sql) => (await db.query(sql)).rows[0].id
+  const wirnik = await id(`select id from public.parts where key = 'imp'`)
+  const rama = await id(`select id from public.parts where key = 'frame'`)
+  const kolo = await id(`select id from public.parts where key = 'sw1'`)
+  const uszczelnienie = await id(`select id from public.parts where key = 'mseal'`)
+  const obcyIndeks = await id(`
+    select s.id from public.service_items s join public.producers p on p.id = s.producer_id
+    where p.name = 'Producent B' limit 1`)
+  const swojIndeks = await id(`
+    select s.id from public.service_items s join public.producers p on p.id = s.producer_id
+    where p.name = 'Producent D' limit 1`)
+  const wstaw = (part, service, kitPart) =>
+    db.query(
+      `insert into public.part_kit_items (part_id, service_item_id, kit_part_id, quantity, sort_order)
+       values ($1, $2, $3, 1, 99)`,
+      [part, service, kitPart],
+    )
+  await assert.rejects(wstaw(rama, null, kolo), /tylko do części zamiennej/)
+  await assert.rejects(wstaw(wirnik, null, kolo), /tego samego produktu/)
+  await assert.rejects(wstaw(wirnik, obcyIndeks, null), /producenta tego produktu/)
+  await assert.rejects(wstaw(wirnik, swojIndeks, uszczelnienie), /part_kit_items_jedno_zrodlo/)
+  await assert.rejects(
+    db.query(`insert into public.parts (product_id, key, group_name, name, is_spare)
+              select id, 'x', 'g', 'n', true from public.products limit 1`),
+    /parts_czesc_zamienna_ma_indeks_i_cene/,
+  )
+})
+
 test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego składnika', async () => {
   const { rows } = await db.query(`
     select c.relname as tabela,
@@ -199,7 +331,7 @@ test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego 
   `)
   assert.deepEqual(
     rows.map((r) => r.tabela),
-    ['client_product_access', 'producers', 'products', 'profiles'],
+    ['client_product_access', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'service_items'],
   )
   for (const r of rows) assert.ok(r.rls && r.wymaga_aal2, `tabela ${r.tabela}`)
 })
