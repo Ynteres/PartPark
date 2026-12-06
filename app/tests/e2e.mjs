@@ -1,5 +1,5 @@
 // Testy ekranów w przeglądarce (Playwright, Chromium): logowanie, ścieżka klienta „Produkt → Części”
-// panel administratora „Konta i role” i sBoM Studio producenta.
+// panel administratora „Konta i role” i sBoM Studio producenta z cennikiem i importem pliku STEP.
 // Aplikacja jest budowana i podawana z nagłówkami z vercel.json, razem z Content-Security-Policy.
 // Supabase zastępuje atrapa odpowiedzi HTTP w tym pliku: testy sprawdzają zachowanie ekranów,
 // a reguły dostępu w bazie sprawdza osobno tests/rls.test.mjs.
@@ -41,7 +41,7 @@ execFileSync('npx', ['vite', 'build', '--outDir', 'dist-test', '--logLevel', 'er
 const HEADERS = Object.fromEntries(
   JSON.parse(readFileSync(join(APP, 'vercel.json'), 'utf8')).headers[0].headers.map((h) => [h.key, h.value]),
 )
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' }
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' }
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   let file = join(DIST, path)
@@ -71,12 +71,15 @@ const PRODUCTS = [
 ]
 // Te same zasady co w bazie: klient i administrator widzą wszystkie (opublikowane) produkty,
 // producent tylko produkty swojego producenta, konto bez roli nic.
-const visible = (u) =>
-  u.role === 'klient' || u.role === 'administrator'
-    ? PRODUCTS
-    : u.role === 'producent'
-      ? PRODUCTS.filter((p) => p.producer_id === u.producer_id)
-      : []
+// Klient widzi tylko produkty z opublikowaną wersją sBoM, producent także swoje szkice.
+const visible = (u, list = PRODUCTS) =>
+  u.role === 'administrator'
+    ? list
+    : u.role === 'klient'
+      ? list.filter((p) => p.sbom_version)
+      : u.role === 'producent'
+        ? list.filter((p) => p.producer_id === u.producer_id)
+        : []
 const profile = (u) => ({ user_id: u.id, email: u.email, role: u.role, producer_id: u.producer_id })
 
 // Części, komplety i kształty modeli pochodzą z prawdziwych plików supabase/migrations i supabase/seed.sql,
@@ -134,9 +137,10 @@ function freshDb() {
     parts: structuredClone(PARTS),
     services: structuredClone(SERVICES),
     drafts: {},
+    priceLists: [],
+    priceChanges: [],
   }
 }
-const owns = (u, productId) => u.role === 'producent' && PRODUCTS.some((p) => p.id === productId && p.producer_id === u.producer_id)
 const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, factors: u.factors, created_at: '2026-12-01T00:00:00Z' })
 const session = (u, aal) => ({ access_token: jwt(u, aal), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r-' + u.id, user: publicUser(u) })
 
@@ -156,6 +160,7 @@ async function handle(route, db) {
     /* brak tokenu użytkownika */
   }
   const me = claims ? db.users.find((x) => x.id === claims.sub) : null
+  const owns = (u, productId) => u.role === 'producent' && db.products.some((p) => p.id === productId && p.producer_id === u.producer_id)
   db.calls.push({ method: req.method(), path, aal: claims?.aal ?? null })
 
   if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
@@ -213,18 +218,22 @@ async function handle(route, db) {
   }
   if (path === '/rest/v1/producers') {
     if (claims.aal !== 'aal2') return send(200, [])
-    const mine = visible(me).map((p) => p.producer_id)
+    const mine = visible(me, db.products).map((p) => p.producer_id)
     return send(200, PRODUCERS.filter((x) => me.role === 'administrator' || mine.includes(x.id)))
   }
   if (path === '/rest/v1/parts') {
     if (claims.aal !== 'aal2') return send(200, [])
     const pid = url.searchParams.get('product_id')
-    if (!pid) return send(200, visible(me).flatMap((p) => db.parts[p.code].map((x) => ({ product_id: p.id, is_spare: x.is_spare }))))
-    const product = PRODUCTS.find((p) => 'eq.' + p.id === pid)
-    return send(200, product && visible(me).includes(product) ? db.parts[product.code] : [])
+    const seen = visible(me, db.products)
+    // Cennik: części zamienne z indeksem, ceną i nazwą produktu.
+    if (!pid && (url.searchParams.get('select') ?? '').includes('price_net'))
+      return send(200, seen.flatMap((p) => db.parts[p.code].filter((x) => x.is_spare).map((x) => ({ index_code: x.index_code, name: x.name, price_net: x.price_net, products: { name: p.name } }))))
+    if (!pid) return send(200, seen.flatMap((p) => db.parts[p.code].map((x) => ({ product_id: p.id, is_spare: x.is_spare }))))
+    const product = db.products.find((p) => 'eq.' + p.id === pid)
+    return send(200, product && seen.includes(product) ? db.parts[product.code] : [])
   }
   if (path === '/rest/v1/products') {
-    const rows = claims.aal === 'aal2' ? visible(me).map((p) => db.products.find((x) => x.id === p.id)) : []
+    const rows = claims.aal === 'aal2' ? [...visible(me, db.products)] : []
     return send(200, rows.sort((a, b) => a.name.localeCompare(b.name, 'pl')))
   }
   // sBoM Studio: te same granice co w bazie. Wersję roboczą i publikację ma tylko producent swojego produktu.
@@ -237,7 +246,8 @@ async function handle(route, db) {
       db.services.push(row)
       return send(201, [row])
     }
-    return send(200, db.services.filter((x) => 'eq.' + x.producer_id === url.searchParams.get('producer_id') && x.producer_id === me.producer_id))
+    const wanted = url.searchParams.get('producer_id')
+    return send(200, db.services.filter((x) => (!wanted || 'eq.' + x.producer_id === wanted) && x.producer_id === me.producer_id))
   }
   if (path === '/rest/v1/sbom_drafts') {
     if (claims.aal !== 'aal2') return send(200, [])
@@ -279,6 +289,56 @@ async function handle(route, db) {
     delete db.drafts[product.id]
     return send(200, product.sbom_version)
   }
+  // Cennik: wersje i historię widzi tylko producent, a ceny zmienia tylko publikacja cennika.
+  if (path === '/rest/v1/price_lists' || path === '/rest/v1/price_changes') {
+    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(200, [])
+    const lists = db.priceLists.filter((l) => l.producer_id === me.producer_id)
+    return send(200, path === '/rest/v1/price_lists' ? lists : db.priceChanges.filter((c) => lists.some((l) => l.id === c.price_list_id)))
+  }
+  if (path === '/rest/v1/rpc/publish_prices') {
+    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(403, { code: '42501', message: 'To konto nie może opublikować cennika.' })
+    const list = { id: 'pl-' + db.priceLists.length, producer_id: me.producer_id, version: db.priceLists.filter((l) => l.producer_id === me.producer_id).length + 1, published_on: '2026-12-06' }
+    const changes = []
+    for (const { code, price_net } of body.p_prices) {
+      const targets = [
+        ...db.services.filter((x) => x.producer_id === me.producer_id && x.code === code),
+        ...visible(me, db.products).flatMap((p) => db.parts[p.code].filter((x) => x.is_spare && x.index_code === code)),
+      ]
+      if (!targets.length) return send(400, { code: '23514', message: 'Nieznany indeks: ' + code })
+      if (targets[0].price_net !== price_net) changes.push({ price_list_id: list.id, code, old_price: targets[0].price_net, new_price: price_net, targets })
+    }
+    if (!changes.length) return send(400, { code: 'P0002', message: 'Nie ma zmian cen do opublikowania.' })
+    for (const c of changes) for (const target of c.targets) target.price_net = c.new_price
+    // Cena indeksu serwisowego jest też w kompletach części, tak jak w odpowiedzi prawdziwej bazy.
+    for (const p of visible(me, db.products)) for (const part of db.parts[p.code]) for (const k of part.kit) if (k.item) k.item.price_net = db.services.find((x) => x.id === k.service_item_id)?.price_net ?? k.item.price_net
+    db.priceLists.push(list)
+    db.priceChanges.push(...changes.map((c) => ({ price_list_id: c.price_list_id, code: c.code, old_price: c.old_price, new_price: c.new_price })))
+    return send(200, list.version)
+  }
+  // Nowy produkt z importu: szkic bez wersji sBoM, elementy partiami, usuwanie tylko szkicu.
+  if (path.startsWith('/rest/v1/rpc/')) {
+    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(403, { code: '42501', message: 'To konto nie może zmieniać modeli.' })
+    if (path.endsWith('/import_model')) {
+      if (db.products.some((p) => p.producer_id === me.producer_id && p.code === body.p_code)) return send(409, { code: '23505', message: 'Produkt o tym kodzie już istnieje.' })
+      const product = { id: 'p-nowy-' + db.products.length, producer_id: me.producer_id, code: body.p_code, name: body.p_name, sbom_version: null, sbom_published_on: null, producers: { name: PRODUCERS.find((x) => x.id === me.producer_id).name } }
+      db.products.push(product)
+      db.parts[product.code] = []
+      return send(200, product.id)
+    }
+    const product = db.products.find((p) => p.id === body.p_product && p.producer_id === me.producer_id && !p.sbom_version)
+    if (!product) return send(403, { code: '42501', message: 'Tylko własny szkic.' })
+    if (path.endsWith('/import_parts')) {
+      const list = db.parts[product.code]
+      for (const part of body.p_parts) list.push({ id: `${product.id}-${part.key}`, key: part.key, group_name: 'Import STEP', name: part.name, is_spare: false, index_code: null, price_net: null, explode: part.explode, geometry: part.geometry, sort_order: list.length + 1, kit: [] })
+      return send(200, body.p_parts.length)
+    }
+    if (path.endsWith('/delete_draft_model')) {
+      db.products.splice(db.products.indexOf(product), 1)
+      delete db.parts[product.code]
+      delete db.drafts[product.id]
+      return send(204)
+    }
+  }
   return send(404, { msg: 'atrapa nie zna ' + path })
 }
 
@@ -317,13 +377,16 @@ const snap = async (t, name, fullPage = false) => {
   if (process.env.SHOTS) await t.page.screenshot({ path: join(process.env.SHOTS, name + '.png'), fullPage })
 }
 const waitTitle = (t, text) => t.page.waitForFunction((x) => document.querySelector('h1')?.textContent === x, text, { timeout: 8000 })
+// Zmienna E2E_ONLY (fragment nazwy) uruchamia tylko pasujące scenariusze.
 async function scenario(name, fn) {
+  if (process.env.E2E_ONLY && !name.includes(process.env.E2E_ONLY)) return
   const before = failed
   try {
     await fn()
   } catch (e) {
     failed++
-    console.log('  FAIL (wyjątek):', String(e.message).split('\n')[0])
+    const where = String(e.stack).match(/e2e\.mjs:(\d+)/)?.[1]
+    console.log('  FAIL (wyjątek):', String(e.message).split('\n')[0], where ? `(wiersz ${where})` : '')
   }
   console.log(failed === before ? 'ok  ' : 'FAIL', name)
 }
@@ -778,7 +841,7 @@ await scenario('producent: przegląd, wersja robocza, blokada publikacji, publik
   ok((await repo().count()) === 1 && flat(await repo().innerText()).includes('Pompa odśrodkowa HT 50-160') && flat(await repo().innerText()).includes('sBoM v4 · 12.11.2026'), 'wiersz repozytorium: ' + flat(await repo().innerText()))
   ok((await repo().getAttribute('data-state')) === 'opublikowany' && flat(await repo().innerText()).includes('części zamienne: 6 z 10'), 'stan i liczba części w repozytorium')
   ok((await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Najpierw otwórz model', '„Dalej: przegląd” aktywne bez otwartego modelu')
-  ok(await t.page.locator('.st', { hasText: 'Cennik' }).isDisabled(), 'krok „Cennik” jest aktywny')
+  ok(!(await t.page.locator('.st', { hasText: 'Cennik' }).isDisabled()) && (await t.page.locator('.st', { hasText: 'Publikacja' }).isDisabled()), 'kroki paska: Cennik ma być dostępny bez otwartego modelu, Publikacja nie')
   await snap(t, '11-studio-repozytorium')
 
   await repo().locator('button').click()
@@ -847,7 +910,7 @@ await scenario('producent: przegląd, wersja robocza, blokada publikacji, publik
   await t.ctx.close()
 })
 
-await scenario('producent na telefonie: repozytorium i przegląd mieszczą się w szerokości okna', async () => {
+await scenario('producent na telefonie: repozytorium, przegląd i cennik mieszczą się w szerokości okna', async () => {
   const t = await open()
   await waitTitle(t, 'Zaloguj się')
   await t.signIn('producent@partpark.example')
@@ -866,6 +929,178 @@ await scenario('producent na telefonie: repozytorium i przegląd mieszczą się 
   await t.page.waitForSelector('.ed')
   await snap(t, '15-studio-telefon')
   ok(await fits(), 'przegląd z edytorem przewija się w poziomie')
+  await t.page.locator('.st', { hasText: '4' }).click()
+  await waitTitle(t, 'sBoM Studio · Cennik')
+  await t.page.waitForSelector('.prices > li')
+  await t.page.locator('.prices > li').first().locator('input').fill('99')
+  await t.page.locator('.prices > li').first().locator('button', { hasText: 'Historia' }).click()
+  await snap(t, '18-cennik-telefon')
+  ok(await fits(), 'cennik przewija się w poziomie')
+  await t.page.locator('.st', { hasText: '1' }).first().click()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.locator('.import').scrollIntoViewIfNeeded()
+  await snap(t, '19-import-telefon')
+  ok(await fits(), 'repozytorium z importem przewija się w poziomie')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent: cennik z nową ceną, importem CSV, trendem i historią; klient widzi nową cenę', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  t.db.users.find((x) => x.id === 'u-producent').producer_id = 'pr-d'
+  const login = async (email, title) => {
+    await waitTitle(t, 'Zaloguj się')
+    await t.signIn(email)
+    await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+    await t.code()
+    await waitTitle(t, title)
+  }
+  const flat = (x) => x.replace(/\s+/g, ' ')
+  const row = (code) => t.page.locator(`.prices > li[data-code="${code}"]`)
+  const primary = t.page.locator('.actbar .primary')
+  const lead = async () => flat(await t.page.locator('.stage .lead').first().innerText())
+  const published = (n) => t.page.waitForFunction((v) => document.querySelector('.notice.done')?.textContent === `Opublikowano cennik v${v}.`, n)
+
+  await login('producent@partpark.example', 'sBoM Studio · Repozytorium')
+  await t.page.locator('.st', { hasText: 'Cennik' }).click()
+  await waitTitle(t, 'sBoM Studio · Cennik')
+  await t.page.waitForSelector('.prices > li')
+  const expected = 6 + SERVICES.filter((x) => x.producer_id === 'pr-d').length
+  ok((await t.page.locator('.prices > li').count()) === expected, `liczba indeksów w cenniku: ${await t.page.locator('.prices > li').count()} zamiast ${expected}`)
+  ok((await lead()).includes('Cennik bez wersji') && (await t.page.locator('.tiles').count()) === 0, 'nagłówek cennika przed pierwszą publikacją: ' + (await lead()))
+  ok((await primary.innerText()) === 'Opublikuj cennik v1' && (await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Nie ma zmian cen do opublikowania', 'przycisk publikacji bez zmian')
+
+  // Nowa cena wpisana ręcznie; błędna cena blokuje publikację.
+  await row('HT-50-02').locator('input').fill('724,5')
+  ok(flat(await row('HT-50-02').innerText()).includes('będzie: wzrost +5,0%'), 'zapowiedź zmiany: ' + flat(await row('HT-50-02').innerText()))
+  await row('HT-50-03').locator('input').fill('abc')
+  ok((await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Popraw błędne ceny', 'publikacja przy błędnej cenie')
+  await row('HT-50-03').locator('input').fill('')
+  ok(flat(await t.page.locator('.act-info').innerText()).includes('Zmienione ceny: 1') && !(await primary.isDisabled()), 'pasek akcji z jedną zmianą')
+  ok(t.db.parts['HT-50-160'].find((x) => x.index_code === 'HT-50-02').price_net === 690, 'cena zmieniona przed publikacją')
+  await primary.click()
+  await published(1)
+  ok((await lead()).includes('Cennik v1 · obowiązuje od 6.12.2026'), 'nagłówek po publikacji: ' + (await lead()))
+  ok(flat(await row('HT-50-02').innerText()).includes('ok. 724,50 zł') && flat(await row('HT-50-02').innerText()).includes('wzrost +5,0%'), 'wiersz po publikacji: ' + flat(await row('HT-50-02').innerText()))
+  ok((await t.page.locator('.tiles dd').allInnerTexts()).join('/') === `1/${expected - 1}/0`, 'kafle trendu: ' + (await t.page.locator('.tiles dd').allInnerTexts()).join('/'))
+  await row('HT-50-02').locator('button', { hasText: 'Historia' }).click()
+  ok(flat(await row('HT-50-02').locator('.price-history').innerText()).includes('cennik v1 · 6.12.2026 · ok. 690,00 zł → ok. 724,50 zł'), 'historia indeksu: ' + flat(await row('HT-50-02').locator('.price-history').innerText()))
+  await snap(t, '16-cennik')
+
+  // Import CSV: dobre wiersze trafiają do pól, pozostałe na listę do sprawdzenia.
+  const csv = 'indeks;nazwa;cena_netto\r\nHT-50-03;Uszczelnienie;370,00\r\nBRAK-1;x;5\r\nHT-50-05;Lozysko;abc\r\n'
+  await t.page.locator('.price-tools input[type=file]').setInputFiles({ name: 'cennik.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await t.page.waitForSelector('.alert.block')
+  ok((await row('HT-50-03').locator('input').inputValue()) === '370,00', 'cena z pliku CSV w polu')
+  const problems = flat(await t.page.locator('.alert.block').innerText())
+  ok(problems.includes('wiersz 3: nieznany indeks BRAK-1') && problems.includes('wiersz 4: błędna cena „abc” dla indeksu HT-50-05'), 'lista do sprawdzenia: ' + problems)
+  ok((await primary.innerText()) === 'Opublikuj cennik v2' && !(await primary.isDisabled()), 'przycisk publikacji po imporcie CSV')
+  await primary.click()
+  await published(2)
+  ok(flat(await row('HT-50-03').innerText()).includes('spadek −3,9%') && flat(await row('HT-50-02').innerText()).includes('stała'), 'trend po drugiej publikacji: ' + flat(await row('HT-50-03').innerText()))
+  ok(t.db.priceLists.length === 2 && t.db.parts['HT-50-160'].find((x) => x.index_code === 'HT-50-03').price_net === 370, 'stan serwera po dwóch publikacjach')
+  const [download] = await Promise.all([t.page.waitForEvent('download'), t.page.click('button:has-text("Pobierz wzór CSV")')])
+  const template = readFileSync(await download.path(), 'utf8')
+  ok(download.suggestedFilename() === 'cennik-wzor.csv' && template.includes('indeks;nazwa;cena_netto') && template.includes('HT-50-02;Wirnik Ø160, brąz;724,50'), 'wzór CSV: ' + template.slice(0, 120))
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+
+  await t.page.click('.hdr .secondary')
+  await login('klient@partpark.example', 'Katalog')
+  await t.page.click('.card-btn:has-text("Pompa odśrodkowa")')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok(flat(await t.page.locator('.prow', { hasText: 'Wirnik' }).innerText()).includes('ok. 724,50 zł'), 'cena wirnika u klienta: ' + flat(await t.page.locator('.prow', { hasText: 'Wirnik' }).innerText()))
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent: nowy produkt z pliku STEP, usunięcie szkicu, publikacja wersji 1; klient widzi nowy produkt', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  const login = async (email, title) => {
+    await waitTitle(t, 'Zaloguj się')
+    await t.signIn(email)
+    await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+    await t.code()
+    await waitTitle(t, title)
+  }
+  const flat = (x) => x.replace(/\s+/g, ' ')
+  const file = t.page.locator('.import input[type=file]')
+  const alert = async () => flat(await t.page.locator('.import [role=alert]').innerText())
+  const repo = () => t.page.locator('.repo li')
+  const primary = t.page.locator('.actbar .primary')
+  const step = join(APP, 'tests', 'fixtures', 'wozek-platformowy.step')
+  const imported = async () => {
+    await t.page.waitForSelector('.viewer[data-ready=tak] canvas', { timeout: 90000 })
+    await t.page.waitForFunction(() => document.querySelector('.st-now')?.textContent?.startsWith('Krok 2 z 4 · Przegląd'))
+  }
+
+  await login('producent@partpark.example', 'sBoM Studio · Repozytorium')
+  await t.page.waitForSelector('.repo li')
+
+  // Bez nazwy i kodu, za duży plik, plik nie do odczytania: komunikat, repozytorium bez zmian (US7 K3, K4).
+  await file.setInputFiles(step)
+  ok((await alert()).includes('Najpierw wpisz nazwę i kod produktu'), 'import bez nazwy i kodu: ' + (await alert()))
+  await t.page.fill('#imp-name', 'Wózek platformowy WP 300')
+  await t.page.fill('#imp-code', 'WP-TEST')
+  await file.setInputFiles({ name: 'duzy.step', mimeType: 'application/octet-stream', buffer: Buffer.alloc(21 * 1024 * 1024) })
+  ok((await alert()).includes('Plik ma 21,0 MB. Import przyjmuje pliki STEP do 20 MB.'), 'za duży plik: ' + (await alert()))
+  await file.setInputFiles({ name: 'zly.step', mimeType: 'application/octet-stream', buffer: Buffer.from('to nie jest plik STEP') })
+  await t.page.waitForFunction(() => document.querySelector('.import [role=alert]')?.textContent?.includes('Nie udało się odczytać'), null, { timeout: 90000 })
+  ok((await repo().count()) === 1 && t.db.products.length === 3 && !t.db.calls.some((c) => c.path.includes('import_model')), 'repozytorium zmienione po nieudanym imporcie')
+
+  // Udany import: szkic z elementami nazwanymi jak komponenty w pliku (US7 K2).
+  await file.setInputFiles(step)
+  await imported()
+  const names = await t.page.locator('.side-list .prow-name').allInnerTexts()
+  ok(names.length === 8 && ['Platforma', 'Uchwyt', 'Kolo 1', 'Os 2'].every((n) => names.includes(n)), 'elementy z pliku STEP: ' + names.join(', '))
+  ok((await t.page.locator('.side-list li[data-state=element]').count()) === 8, 'element z importu jest od razu częścią zamienną')
+  const draft = t.db.products.find((x) => x.code === 'WP-TEST')
+  ok(draft && draft.sbom_version === null && t.db.parts['WP-TEST'].every((x) => x.geometry[0].t === 'mesh' && x.geometry[0].v.length > 20), 'szkic na serwerze')
+  await t.page.waitForTimeout(1200)
+  await snap(t, '17-import-step')
+
+  // Szkic da się usunąć.
+  await t.page.locator('.st', { hasText: 'Repozytorium' }).click()
+  const szkic = t.page.locator('.repo li[data-state=szkic]')
+  ok((await repo().count()) === 2 && flat(await szkic.innerText()).includes('części zamienne: 0 z 8'), 'wiersz szkicu: ' + flat(await szkic.innerText()))
+  await szkic.locator('button', { hasText: 'Usuń szkic' }).click()
+  await szkic.locator('button', { hasText: 'Tak, usuń' }).click()
+  await t.page.waitForFunction(() => document.querySelectorAll('.repo li').length === 1)
+  ok(t.db.products.length === 3 && !t.db.parts['WP-TEST'], 'szkic został na serwerze po usunięciu')
+
+  // Drugi import, zatwierdzenie platformy i publikacja wersji 1.
+  await t.page.fill('#imp-name', 'Wózek platformowy WP 300')
+  await t.page.fill('#imp-code', 'WP-300')
+  await file.setInputFiles(step)
+  await imported()
+  const platform = t.page.locator('.side-list li', { hasText: 'Platforma' })
+  await platform.locator('.prow').click()
+  await platform.locator('input[id^=ed-index]').fill('WP-300-01')
+  await platform.locator('input[id^=ed-price]').fill('420')
+  await platform.locator('.ed-approve').click()
+  await t.page.waitForFunction(() => document.querySelector('.act-info small')?.textContent?.includes('wersja robocza zapisana'))
+  await primary.click()
+  await waitTitle(t, 'sBoM Studio · Publikacja')
+  ok((await primary.innerText()) === 'Opublikuj sBoM v1' && !(await primary.isDisabled()), 'publikacja pierwszej wersji')
+  await primary.click()
+  await t.page.waitForSelector('.notice.done')
+  ok((await t.page.locator('.notice.done').innerText()) === 'Opublikowano sBoM v1.', 'komunikat po publikacji szkicu')
+  await t.page.locator('.st', { hasText: 'Repozytorium' }).click()
+  const fresh = t.page.locator('.repo li', { hasText: 'WP-300' })
+  ok((await fresh.getAttribute('data-state')) === 'opublikowany' && (await fresh.locator('button', { hasText: 'Usuń szkic' }).count()) === 0, 'opublikowany produkt ma „Usuń szkic”')
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+
+  await t.page.click('.hdr .secondary')
+  await login('klient@partpark.example', 'Katalog')
+  await t.page.waitForSelector('.card-btn')
+  ok((await t.page.locator('.card-btn').count()) === 4, 'katalog klienta po publikacji nowego produktu: ' + (await t.page.locator('.card-btn').count()))
+  await t.page.click('.card-btn:has-text("Wózek platformowy WP 300")')
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  ok((await t.page.locator('.prow').count()) === 1 && flat(await t.page.locator('.prow').innerText()).includes('WP-300-01'), 'lista części nowego produktu u klienta')
+  // Konwerter ma licencję LGPL-2.1: aplikacja podaje teksty licencji razem z biblioteką.
+  for (const name of ['license.occt-import-js.txt', 'license.occt.txt']) {
+    const text = await t.page.evaluate((n) => fetch('/licenses/' + n).then((r) => r.text()), name)
+    ok(text.includes('GNU LESSER GENERAL PUBLIC LICENSE'), 'brak tekstu licencji: ' + name)
+  }
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
