@@ -1,11 +1,11 @@
 # Aplikacja PartPark (MVP)
 
-Zbudowane są trzy kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, oraz panel administratora „Konta i role”. Następne są ekrany „Zapytanie” i „Potwierdzenie”, a po nich sBoM Studio.
+Zbudowane są cztery kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, panel administratora „Konta i role” oraz sBoM Studio producenta: Repozytorium, Przegląd i Publikacja. Następne są ekrany klienta „Zapytanie” i „Potwierdzenie”, a w sBoM Studio „Cennik” i import pliku STEP.
 
 | Rola | Co widzi po zalogowaniu |
 |---|---|
 | Klient | Katalog: wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. Karta produktu otwiera model serwisowy, na którym klient zaznacza części |
-| Producent (właściciel produktu) | sBoM Studio · Repozytorium: tylko produkty swojego producenta. Produktów, części, cen i kont innych producentów nie widzi |
+| Producent (właściciel produktu) | sBoM Studio: repozytorium swoich modeli, przegląd części (nazwa, indeks, cena poglądowa, komplet, zatwierdzenie jako część zamienna) i publikacja wersji sBoM. Produktów, części, cen i kont innych producentów nie widzi i nie zmieni |
 | Administrator platformy | Administracja platformy: lista kont z nadawaniem ról Klient i Producent, liczba kont według ról i wszystkie produkty |
 | Konto bez roli | Informację „Konto bez nadanej roli” i żadnych danych |
 
@@ -18,7 +18,8 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 ## Jak to jest zabezpieczone
 
 - **Hasło i kod.** Logowanie e-mailem i hasłem, potem kod z aplikacji uwierzytelniającej (TOTP). Przy pierwszym logowaniu konto musi dodać aplikację uwierzytelniającą.
-- **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt, z jednym wyjątkiem: administrator może zmienić rolę i producenta w profilu innego konta.
+- **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt, z trzema wyjątkami: administrator może zmienić rolę i producenta w profilu innego konta, a producent może zapisać wersję roboczą sBoM swojego produktu i dopisać indeks serwisowy swojego producenta.
+- **Do katalogu klientów prowadzi jedna droga: publikacja.** Aplikacja nie ma prawa zapisu do części, kompletów ani produktów. Zmiany producenta leżą w wersji roboczej, której klient nie widzi. Funkcja `publish_sbom` przenosi je do katalogu, podnosi numer wersji i sama sprawdza, czy wywołuje ją producent tego produktu z drugim składnikiem. Część zamienna bez indeksu albo bez ceny zatrzymuje publikację w bazie, nie tylko na ekranie.
 - **Rola jest w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
 - **Role nadaje administrator, a granic pilnuje baza.** Reguła dostępu pozwala administratorowi z drugim składnikiem ustawić innemu kontu rolę Klient, Producent albo brak roli. Nie pozwala nadać ani zdjąć roli administratora, zmienić własnego konta ani zmienić w profilu czegokolwiek poza rolą i producentem. Baza zapisuje, kto i kiedy ostatnio zmienił rolę.
 - **Nie ma rejestracji ani samodzielnego resetu hasła.** Konta zakłada administrator PartPark zaproszeniem w panelu Supabase. Każde nowe konto dostaje od razu profil bez roli. Nowy użytkownik dostaje jednorazowy link i sam ustawia hasło (co najmniej 12 znaków). Hasło nigdy nie idzie pocztą.
@@ -33,7 +34,8 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 |---|---|
 | `src/lib/supabase.ts` | Klient Supabase i odczyt linku z e-maila |
 | `src/lib/auth.ts` | Kolejność ekranów, komunikaty, potwierdzenie kodu, wylogowanie |
-| `src/screens/` | Ekrany: logowanie, kod, pierwsze logowanie z kodem QR, ustawienie hasła, ekran roli, ścieżka klienta (`Client.tsx`), panel administratora (`Admin.tsx`) |
+| `src/screens/` | Ekrany: logowanie, kod, pierwsze logowanie z kodem QR, ustawienie hasła, ekran roli, ścieżka klienta (`Client.tsx`), panel administratora (`Admin.tsx`), sBoM Studio (`Studio.tsx`) |
+| `src/lib/studio.ts` | sBoM Studio: repozytorium, wersja robocza, blokady publikacji, opis zmian |
 | `src/lib/catalog.ts` | Katalog i model z bazy, pozycje kompletu, sumy poglądowe |
 | `src/viewer/` | Model serwisowy 3D (three.js): obrót, rozsunięcie, wskazywanie części. Przeglądarka pobiera tę część aplikacji dopiero po otwarciu produktu |
 | `vercel.json` | Nagłówki bezpieczeństwa |
@@ -43,6 +45,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 | `../supabase/seed.sql` | Dane pilotażu: trzech producentów, trzy produkty, 25 części zamiennych z kompletami i cenami poglądowymi oraz kształty modeli. Przeniesione z prototypu w wersji 12, fikcyjne |
 | `../supabase/seed-rowery.sql` | Dane przykładowe „Rowery”: Producent E i cztery produkty (rower górski, szosowy, turystyczny, dziecięcy), razem 77 elementów modeli, 66 części zamiennych, 111 pozycji kompletów, 32 indeksy serwisowe i 66 instrukcji wymiany. Fikcyjne. Wykonuje się po `seed.sql` |
 | `tests/seed-rowery.test.mjs` | Testy danych rowerów i tabeli instrukcji |
+| `tests/studio.test.mjs` | Testy sBoM Studio w bazie: wersja robocza, publikacja, dopisywanie indeksów |
 | `../supabase/config.jsonc` | Ustawienia logowania dla pracy lokalnej, wzór dla projektu w chmurze |
 
 ## Praca lokalna
@@ -59,8 +62,8 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 30 testów: 23 reguł dostępu i 7 danych rowerów z instrukcjami
-npm run test:e2e   # 13 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
+npm run test:rls   # 39 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio
+npm run test:e2e   # 15 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
 
@@ -80,7 +83,7 @@ Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć śr
 | Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
 | Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
 | Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
-| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 8 tabel z RLS, 25 reguł dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
+| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 9 tabel z RLS, 28 reguł dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
 
 W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-flame` w regionie `us-east-1` (USA), podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta.
 
@@ -132,6 +135,14 @@ insert into public.producers (name) values ('NAZWA');
 - **Jest:** lista kont z adresem e-mail i obecną rolą, nadanie roli Klient albo Producent (z wyborem producenta), zdjęcie roli, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania.
 - **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
 - **Zostało w bazie:** tabela `client_product_access` z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła z niej nie korzysta.
+
+### sBoM Studio: co jest, a czego jeszcze nie ma
+
+- **Jest (2026-12-06):** repozytorium modeli producenta z wersją i stanem (opublikowany, zmiany robocze, szkic); przegląd z modelem 3D i listą wszystkich elementów; edytor elementu: nazwa, indeks serwisowy, cena poglądowa, „Zatwierdź jako część zamienną”, „Wyłącz z części zamiennych”, komplet z elementów modelu i indeksów serwisowych, „Dodaj indeks ręcznie”; publikacja z liczbą części, listą zmian i blokadą, gdy części zamiennej brakuje indeksu albo ceny.
+- **Wersja robocza:** tabela `sbom_drafts`, jedna na produkt, zapisuje się sama chwilę po zmianie. Klient jej nie widzi.
+- **Nie ma:** dodawania nowego produktu i importu pliku STEP, ekranu „Cennik”, propozycji automatu, importu PNG, „Zobacz jako klient”. Krok „Cennik” jest na pasku nieaktywny.
+- **Inaczej niż we wzorze z `DESIGN.md` 6.12:** model nie koloruje elementów według stanu (zielony, bursztynowy), lista nie ma filtrów, a kafle publikacji pokazują części zamienne, elementy modelu i zmienione elementy.
+- **Sprawdzone:** testami w bazie testowej i w przeglądarce testowej na atrapie. **Nie sprawdzone na prawdziwej bazie kontem producenta**, bo takiego konta jeszcze nie ma. Na prawdziwej bazie sprawdziłem tylko, że klient i administrator nie widzą wersji roboczych i nie opublikują niczego.
 
 ### Dane przykładowe „Rowery” i instrukcje wymiany
 
