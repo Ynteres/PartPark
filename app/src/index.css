@@ -679,6 +679,158 @@ select:focus-visible {
   }
 }
 
+/* ---------- sBoM Studio: import STEP i cennik ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Przycisk wyboru pliku: etykieta z ukrytym polem, żeby działał z klawiatury i czytnika ekranu. */
+.file-btn {
+  display: inline-block;
+  align-self: flex-start;
+  cursor: pointer;
+  margin-top: 0;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.file-btn:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.file-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.import {
+  margin-top: 22px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.import h2 {
+  margin-top: 0;
+}
+
+.import-log {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.repo-del {
+  grid-column: 1 / -1;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.price-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.prices {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prices > li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 118px 110px 132px auto;
+  gap: 4px 12px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.prices code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+
+.price-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.price-name span,
+.price-history {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.price-now {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.prices input {
+  padding: 6px 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.prices input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.prices .tag {
+  justify-self: start;
+  white-space: nowrap;
+}
+
+/* Wzrost ceny: kolor ostrzegawczy. Spadek korzysta z zielonej pigułki, stała z szarej. */
+.tag.up {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.price-history {
+  grid-column: 1 / -1;
+}
+
+.price-history ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 760px) {
+  .prices > li {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+
+  .prices > li > code,
+  .price-name {
+    grid-column: 1 / -1;
+  }
+
+  .price-now {
+    text-align: left;
+  }
+}
+
 /* ---------- Ścieżka klienta: Produkt → Części ---------- */
 
 /* Ramka mieści się w oknie: nagłówek, pasek kroków, jeden ekran, pasek akcji. */
