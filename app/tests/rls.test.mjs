@@ -505,7 +505,7 @@ test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego 
   `)
   assert.deepEqual(
     rows.map((r) => r.tabela),
-    ['client_product_access', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'service_items'],
+    ['client_product_access', 'part_instructions', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'service_items'],
   )
   for (const r of rows) assert.ok(r.rls && r.wymaga_aal2, `tabela ${r.tabela}`)
 })
