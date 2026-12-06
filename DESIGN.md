@@ -1,6 +1,6 @@
 # PartPark — design.md
 
-System projektowy aplikacji PartPark w wersji zgodnej ze specyfikacją 2.4 (ramka aplikacji: każdy etap to jeden ekran, który mieści się w oknie na komputerze i na telefonie; pasek kroków i pasek akcji są zawsze widoczne; ekran cennika z trendem cen; dwie rozdzielone perspektywy: klient i moduł sBoM Studio). Źródło: prototyp ([demo](https://partpark-prototype.vercel.app/partpark-prototyp.html)). Dotyczy wszystkich ekranów z [specyfikacji](./docs/specyfikacja.md). Sekcja 6.14 opisuje ekran logowania dla MVP według `SPEC.md` (US1).
+System projektowy aplikacji PartPark w wersji zgodnej ze specyfikacją 2.4 (ramka aplikacji: każdy etap to jeden ekran, który mieści się w oknie na komputerze i na telefonie; pasek kroków i pasek akcji są zawsze widoczne; ekran cennika z trendem cen; dwie rozdzielone perspektywy: klient i moduł sBoM Studio). Źródło: prototyp ([demo](https://partpark-prototype.vercel.app/partpark-prototyp.html)). Dotyczy wszystkich ekranów z [specyfikacji](./docs/specyfikacja.md). Sekcja 6.14 opisuje ekran logowania dla MVP według `SPEC.md` (US1), a sekcja 6.15 ekran „Konta i role” (US11).
 
 ## 1. Zasady
 
@@ -428,11 +428,36 @@ Link wygasły albo już użyty wraca do logowania z informacją „Link wygasł 
 - Baza zwraca dane dopiero po potwierdzeniu kodu: reguły dostępu wymagają poziomu `aal2`.
 - Strona ma nagłówek Content-Security-Policy, który dopuszcza skrypty, style i kroje tylko z własnej domeny, oraz zakaz osadzania w ramce.
 
-**Po zalogowaniu.** Rola konta decyduje o pierwszym ekranie: klient widzi katalog (K1), producent, czyli właściciel produktu, repozytorium sBoM Studio (S1), a administrator platformy stan platformy. Konto administratora producenta dojdzie razem z modułem administratora (M11). W nagłówku, w miejscu przełącznika perspektywy i znacznika „wersja demo”, stoją nazwa roli z adresem e-mail konta oraz przycisk „Wyloguj”.
+**Po zalogowaniu.** Rola konta decyduje o pierwszym ekranie: klient widzi katalog (K1), producent, czyli właściciel produktu, repozytorium sBoM Studio (S1), a administrator platformy ekran „Administracja platformy” z kontami i rolami (6.15). Konto administratora producenta dojdzie razem z modułem administratora (M11). W nagłówku, w miejscu przełącznika perspektywy i znacznika „wersja demo”, stoją nazwa roli z adresem e-mail konta oraz przycisk „Wyloguj”.
 
 **Po wejściu ustawień MFA (N8).** Krok 2 ma trzy warianty: aplikacja uwierzytelniająca, kod SMS i kod na e-mail. Dla SMS i e-maila ekran pokazuje zamaskowany cel, np. „numer kończący się na 12”, czas ważności kodu oraz przycisk „Wyślij kod ponownie”, aktywny po 60 sekundach.
 
 Podstawa zasad: zalecenia OWASP dotyczące uwierzytelniania i wytyczne NIST SP 800-63B w brzmieniu znanym w chwili pisania wzoru. Przed budową trzeba je porównać z aktualnym tekstem.
+
+### 6.15 Konta i role (administrator PartPark)
+
+Ekran dla MVP (`SPEC.md`, US11). Prototyp go nie ma. Wzór jest zbudowany w katalogu `app/` (2026-12-06) i sprawdzony w przeglądarce testowej na atrapie Supabase, na oknach 1280 × 800 i 390 × 844.
+
+**Układ.** Ekran „Administracja platformy” nie ma paska kroków ani paska akcji i przewija się jak strona, bo lista kont rośnie. Od góry: tytuł, jedno zdanie o tym, co się tu robi, kafle z liczbą kont, część „Konta i role”, część „Wszystkie produkty”.
+
+**Kafle.** Cztery liczby: Klienci, Producenci (konta), Administratorzy, Bez roli. Zmieniają się zaraz po zapisaniu roli. Na telefonie stoją po dwa w wierszu.
+
+**Wiersz konta.** Każde konto to wiersz-karta `--surface` z obrysem `--line` i promieniem 12 px:
+
+- po lewej adres e-mail konta (pogrubiony, obcinany wielokropkiem) i pod nim pigułka z obecną rolą: zielona (`--leaf-soft`), gdy konto ma rolę, np. „Klient” albo „Producent · nazwa producenta”; szara z obrysem `--line`, gdy konto jest „Bez roli”;
+- pole „Rola”: lista z trzema pozycjami: Bez roli, Klient, Producent;
+- pole „Producent”: pojawia się tylko przy roli Producent; pierwsza pozycja „Wybierz producenta” nie daje się wybrać;
+- przycisk Small „Zapisz”: aktywny dopiero, gdy wybór różni się od zapisanego, a przy roli Producent jest wskazany producent. W trakcie zapisu ma napis „Zapisuję…”.
+
+Pola wyglądają jak w formularzu zapytania (6.9): etykieta nad polem, tło `--bg`, promień 10 px. Ekran nie ma przycisku Primary, bo nie ma jednej głównej akcji: każdy wiersz zapisuje się osobno.
+
+Konta, które czekają na rolę, stoją na górze listy, administratorzy na dole. Wiersz administratora nie ma pól, tylko zdanie „Roli administratora nie zmienisz w aplikacji.”, a przy własnym koncie dopisek „To Twoje konto.”
+
+**Komunikaty.** Po zapisie w wierszu pojawia się „Zapisano.” w kolorze `--leaf`, z `role="status"`. Gdy baza odmówi albo zabraknie połączenia: „Nie udało się zapisać roli. Odśwież stronę i spróbuj ponownie.” z `role="alert"`; pigułka zostaje przy poprzedniej roli, a wybór w polach nie znika.
+
+**Telefon (≤ 700 px).** Adres i pigułka zajmują cały pierwszy wiersz karty, pola „Rola” i „Producent” stoją obok siebie w drugim, a „Zapisz” pod nimi, przy prawej krawędzi.
+
+**Dostępność.** Każda lista ma widoczną etykietę i nazwę z adresem konta („Rola konta adres”), żeby czytnik ekranu odróżniał wiersze.
 
 ## 7. Ruch
 
