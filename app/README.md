@@ -15,7 +15,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 
 **Zmiana 2026-12-07:** w bazie są dwa konta: administrator platformy i nowe konto bez roli. Konta klienta, które przeszło tę ścieżkę, już w bazie nie ma. Po migracjach sBoM Studio, cennika i importu baza ma 11 tabel z RLS i 32 reguły dostępu; niezalogowany nie ma żadnych praw, a zalogowany ma prawo zapisu na poziomie tabeli tylko do wersji roboczych (`sbom_drafts`).
 
-Ścieżka klienta „Produkt → Części” i panel „Konta i role” są od 2026-12-06 w repozytorium i w bazie, ale **nie ma ich jeszcze na wdrożonej stronie**. Vercel wstrzymał wdrożenia na 24 godziny: plan darmowy pozwala na 100 wdrożeń dziennie, a każdy commit wdrażał pięć projektów podłączonych do repozytorium (od 2026-12-06 dwa). Strona pokazuje do tego czasu poprzednią wersję: logowanie, katalog bez modelu i ekran administratora bez listy kont.
+**Wdrożenie 2026-12-07 (0:24 czasu polskiego):** strona pokazuje wersję z commita `7aede0a`: ścieżkę klienta „Produkt → Części”, panel „Konta i role” i sBoM Studio z cennikiem i importem pliku STEP. Dzień wcześniej Vercel odmawiał wdrożeń: plan darmowy pozwala na 100 dziennie, a każdy commit wdrażał pięć projektów podłączonych do repozytorium (od 2026-12-06 dwa). Sprawdzone na wdrożonej stronie w Chrome, bez logowania: ekran logowania, nagłówek Content-Security-Policy z `'wasm-unsafe-eval'` i bez `'unsafe-eval'`, teksty licencji pod `/licenses/`, plik konwertera podany jako `application/wasm`. Konwerter uruchomiony na tej stronie odczytał plik testowy z repozytorium: 8 elementów, 0 naruszeń Content-Security-Policy. Ekranów po zalogowaniu na wdrożonej stronie nie sprawdziłem: haseł nie wpisuję.
 
 ## Jak to jest zabezpieczone
 
