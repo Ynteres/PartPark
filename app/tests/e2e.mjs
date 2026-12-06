@@ -1,4 +1,5 @@
-// Testy ekranów w przeglądarce (Playwright, Chromium): logowanie i ścieżka klienta „Produkt → Części”.
+// Testy ekranów w przeglądarce (Playwright, Chromium): logowanie, ścieżka klienta „Produkt → Części”
+// i panel administratora „Konta i role”.
 // Aplikacja jest budowana i podawana z nagłówkami z vercel.json, razem z Content-Security-Policy.
 // Supabase zastępuje atrapa odpowiedzi HTTP w tym pliku: testy sprawdzają zachowanie ekranów,
 // a reguły dostępu w bazie sprawdza osobno tests/rls.test.mjs.
@@ -58,11 +59,25 @@ const jwt = (user, aal) => {
   const payload = { sub: user.id, email: user.email, role: 'authenticated', aal, amr: [{ method: 'password', timestamp: now }], iat: now, exp: now + 3600, session_id: 's-' + user.id }
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.podpis`
 }
-const PRODUCTS = [
-  { id: 'p1', code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', sbom_version: 2, sbom_published_on: '2026-11-03', producers: { name: 'Producent B' } },
-  { id: 'p2', code: 'ER-300', name: 'Krzesło obrotowe Ergo 300', sbom_version: 7, sbom_published_on: '2026-11-15', producers: { name: 'Producent C' } },
-  { id: 'p3', code: 'HT-50-160', name: 'Pompa odśrodkowa HT 50-160', sbom_version: 4, sbom_published_on: '2026-11-12', producers: { name: 'Producent D' } },
+const PRODUCERS = [
+  { id: 'pr-b', name: 'Producent B' },
+  { id: 'pr-c', name: 'Producent C' },
+  { id: 'pr-d', name: 'Producent D' },
 ]
+const PRODUCTS = [
+  { id: 'p1', producer_id: 'pr-b', code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', sbom_version: 2, sbom_published_on: '2026-11-03', producers: { name: 'Producent B' } },
+  { id: 'p2', producer_id: 'pr-c', code: 'ER-300', name: 'Krzesło obrotowe Ergo 300', sbom_version: 7, sbom_published_on: '2026-11-15', producers: { name: 'Producent C' } },
+  { id: 'p3', producer_id: 'pr-d', code: 'HT-50-160', name: 'Pompa odśrodkowa HT 50-160', sbom_version: 4, sbom_published_on: '2026-11-12', producers: { name: 'Producent D' } },
+]
+// Te same zasady co w bazie: klient i administrator widzą wszystkie (opublikowane) produkty,
+// producent tylko produkty swojego producenta, konto bez roli nic.
+const visible = (u) =>
+  u.role === 'klient' || u.role === 'administrator'
+    ? PRODUCTS
+    : u.role === 'producent'
+      ? PRODUCTS.filter((p) => p.producer_id === u.producer_id)
+      : []
+const profile = (u) => ({ user_id: u.id, email: u.email, role: u.role, producer_id: u.producer_id })
 
 // Części, komplety i kształty modeli pochodzą z prawdziwych plików supabase/migrations i supabase/seed.sql,
 // wczytanych do bazy w pamięci. Atrapa oddaje je w takim kształcie, w jakim zwraca je Data API.
@@ -98,15 +113,15 @@ async function pilotParts() {
 const PARTS = await pilotParts()
 const partId = (code, key) => PARTS[code].find((p) => p.key === key).id
 function freshDb() {
-  const u = (id, email, role, see, factor = true) => ({ id, email, role, see, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
+  const u = (id, email, role, producer_id = null, factor = true) => ({ id, email, role, producer_id, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
   return {
     users: [
-      u('u-klient', 'klient@partpark.example', 'klient', ['p3']),
-      u('u-producent', 'producent@partpark.example', 'producent', ['p1']),
-      u('u-admin', 'administrator@partpark.example', 'administrator', ['p1', 'p2', 'p3']),
-      u('u-nowy', 'nowy@partpark.example', 'klient', ['p1'], false),
-      u('u-bezroli', 'bezroli@partpark.example', null, []),
-      { ...u('u-zaproszony', 'zaproszony@partpark.example', 'klient', ['p2'], false), password: null },
+      u('u-klient', 'klient@partpark.example', 'klient'),
+      u('u-producent', 'producent@partpark.example', 'producent', 'pr-b'),
+      u('u-admin', 'administrator@partpark.example', 'administrator'),
+      u('u-nowy', 'nowy@partpark.example', 'klient', null, false),
+      u('u-bezroli', 'bezroli@partpark.example', null),
+      { ...u('u-zaproszony', 'zaproszony@partpark.example', 'klient', null, false), password: null },
     ],
     calls: [],
   }
@@ -170,15 +185,32 @@ async function handle(route, db) {
   // Data API: bez drugiego składnika zwraca pusty wynik, tak jak reguły dostępu w bazie.
   if (path === '/rest/v1/profiles') {
     if (claims.aal !== 'aal2') return send(200, [])
-    if (url.searchParams.get('user_id')) return send(200, me.role ? [{ role: me.role }] : [])
-    return send(200, me.role === 'administrator' ? db.users.filter((x) => x.role).map((x) => ({ role: x.role })) : [{ role: me.role }])
+    const target = db.users.find((x) => 'eq.' + x.id === url.searchParams.get('user_id'))
+    if (req.method() === 'PATCH') {
+      // Jak reguła w bazie: zmienia tylko administrator, tylko cudze konto, które nie jest administratorem.
+      if (me.role !== 'administrator' || !target || target === me || target.role === 'administrator') return send(200, [])
+      if (![null, 'klient', 'producent'].includes(body.role)) return send(403, { code: '42501', message: 'new row violates row-level security policy for table "profiles"' })
+      if ((body.role === 'producent') !== PRODUCERS.some((x) => x.id === body.producer_id)) return send(400, { code: '23514', message: 'violates check constraint "profiles_producent_ma_producenta"' })
+      target.role = body.role
+      target.producer_id = body.producer_id
+      return send(200, [profile(target)])
+    }
+    // Każde konto ma profil, także konto bez roli. Administrator widzi wszystkie, pozostali tylko swój.
+    if (target) return send(200, target === me || me.role === 'administrator' ? [profile(target)] : [])
+    const rows = me.role === 'administrator' ? db.users : [me]
+    return send(200, rows.map(profile).sort((a, b) => a.email.localeCompare(b.email)))
+  }
+  if (path === '/rest/v1/producers') {
+    if (claims.aal !== 'aal2') return send(200, [])
+    const mine = visible(me).map((p) => p.producer_id)
+    return send(200, PRODUCERS.filter((x) => me.role === 'administrator' || mine.includes(x.id)))
   }
   if (path === '/rest/v1/parts') {
     const product = PRODUCTS.find((p) => 'eq.' + p.id === url.searchParams.get('product_id'))
-    return send(200, claims.aal === 'aal2' && product && me.see.includes(product.id) ? PARTS[product.code] : [])
+    return send(200, claims.aal === 'aal2' && product && visible(me).includes(product) ? PARTS[product.code] : [])
   }
   if (path === '/rest/v1/products') {
-    return send(200, claims.aal === 'aal2' ? PRODUCTS.filter((p) => me.see.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl')) : [])
+    return send(200, claims.aal === 'aal2' ? [...visible(me)].sort((a, b) => a.name.localeCompare(b.name, 'pl')) : [])
   }
   return send(404, { msg: 'atrapa nie zna ' + path })
 }
@@ -214,8 +246,8 @@ async function open(path = '/', { offline = false, viewport = { width: 390, heig
   return { ctx, page, db, problems, title, alert, signIn, code, rest }
 }
 // Z ustawioną zmienną SHOTS (katalog) testy zapisują zrzuty ekranu do przeglądu.
-const snap = async (t, name) => {
-  if (process.env.SHOTS) await t.page.screenshot({ path: join(process.env.SHOTS, name + '.png') })
+const snap = async (t, name, fullPage = false) => {
+  if (process.env.SHOTS) await t.page.screenshot({ path: join(process.env.SHOTS, name + '.png'), fullPage })
 }
 const waitTitle = (t, text) => t.page.waitForFunction((x) => document.querySelector('h1')?.textContent === x, text, { timeout: 8000 })
 async function scenario(name, fn) {
@@ -280,7 +312,7 @@ await scenario('limit prób i brak połączenia mają własne komunikaty', async
   await o.ctx.close()
 })
 
-await scenario('klient: hasło, kod, katalog tylko ze wskazanym produktem, wylogowanie', async () => {
+await scenario('klient: hasło, kod, katalog ze wszystkimi opublikowanymi produktami, wylogowanie', async () => {
   const t = await open()
   await waitTitle(t, 'Zaloguj się')
   await t.signIn('klient@partpark.example')
@@ -298,8 +330,8 @@ await scenario('klient: hasło, kod, katalog tylko ze wskazanym produktem, wylog
   await t.page.waitForSelector('.products li')
   await snap(t, '3-katalog-klienta')
   const body = await t.page.locator('body').innerText()
-  ok((await t.page.locator('.products li').count()) === 1 && body.includes('Pompa odśrodkowa HT 50-160'), 'katalog klienta: ' + body.slice(0, 200))
-  ok(!body.includes('Wózek paletowy') && !body.includes('Krzesło'), 'klient widzi cudzy produkt')
+  ok((await t.page.locator('.products li').count()) === 3, 'katalog klienta: ' + body.slice(0, 200))
+  ok(['Pompa odśrodkowa HT 50-160', 'Wózek paletowy ręczny PT 2500', 'Krzesło obrotowe Ergo 300'].every((n) => body.includes(n)), 'klient nie widzi wszystkich opublikowanych produktów')
   ok(body.includes('Klient') && body.includes('klient@partpark.example'), 'nagłówek z rolą i adresem')
   ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
   await t.page.reload()
@@ -338,7 +370,7 @@ await scenario('producent i administrator trafiają na swoje ekrany', async () =
   await a.page.waitForSelector('.products li')
   await snap(a, '5-administrator')
   ok((await a.page.locator('.products li').count()) === 3, 'administrator nie widzi trzech produktów')
-  ok((await a.page.locator('.tiles dd').allInnerTexts()).join('/') === '3/1/1', 'kafle kont: ' + (await a.page.locator('.tiles dd').allInnerTexts()).join('/'))
+  ok((await a.page.locator('.tiles dd').allInnerTexts()).join('/') === '3/1/1/1', 'kafle kont: ' + (await a.page.locator('.tiles dd').allInnerTexts()).join('/'))
   ok(!a.problems.length, a.problems.join(' | '))
   await a.ctx.close()
 })
@@ -390,7 +422,7 @@ await scenario('link zaproszenia: ustawienie hasła, potem aplikacja uwierzyteln
   await t.code()
   await waitTitle(t, 'Katalog')
   await t.page.waitForSelector('.products li')
-  ok((await t.page.locator('body').innerText()).includes('Krzesło obrotowe Ergo 300'), 'zaproszony klient nie widzi swojego produktu')
+  ok((await t.page.locator('.products li').count()) === 3, 'zaproszony klient nie widzi katalogu')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
@@ -448,9 +480,10 @@ await scenario('klient na komputerze: karta produktu otwiera model, część z k
   const text = () => t.page.locator('body').innerText()
   const now = () => t.page.locator('.st-now').innerText()
   ok((await now()).startsWith('Krok 1 z 4 · Produkt'), 'pasek kroków na katalogu: ' + (await now()))
-  ok((await t.page.locator('.card-btn').innerText()).includes('sBoM v4 · 12.11.2026'), 'wersja i data sBoM na karcie')
+  const pump = '.card-btn:has-text("Pompa odśrodkowa")'
+  ok((await t.page.locator(pump).innerText()).includes('sBoM v4 · 12.11.2026'), 'wersja i data sBoM na karcie')
   ok(await t.page.locator('.actbar .primary').isDisabled(), '„Dalej: części” aktywne bez wybranego produktu')
-  await t.page.click('.card-btn')
+  await t.page.click(pump)
   await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
   ok((await now()).startsWith('Krok 2 z 4 · Części'), 'pasek kroków po kliknięciu karty: ' + (await now()))
   ok((await text()).includes('Kliknij lub dotknij części, aby dodać ją do zapytania'), 'podpowiedź pod modelem')
@@ -519,7 +552,7 @@ await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone
   await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
   await t.code()
   await waitTitle(t, 'Katalog')
-  await t.page.click('.card-btn')
+  await t.page.click('.card-btn:has-text("Pompa odśrodkowa")')
   await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
   const tabs = await t.page.locator('.tab:visible').allInnerTexts()
   ok(tabs.join('|') === 'Model|Lista części|Zaznaczone (0)', 'zakładki na telefonie: ' + tabs.join('|'))
@@ -534,6 +567,122 @@ await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone
   await snap(t, '8-czesci-telefon')
   const fits = await t.page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)
   ok(fits, 'ekran „Części” nie mieści się w oknie telefonu')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('administrator nadaje role: producent z wyborem producenta, potem klient; zmiana działa po zalogowaniu konta', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  const login = async (email, title) => {
+    await waitTitle(t, 'Zaloguj się')
+    await t.signIn(email)
+    await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+    await t.code()
+    await waitTitle(t, title)
+  }
+  const logout = () => t.page.click('.hdr .secondary')
+  const tiles = async () => (await t.page.locator('.tiles dd').allInnerTexts()).join('/')
+  const row = (email) => t.page.locator('.accounts li', { hasText: email })
+  const target = () => t.db.users.find((x) => x.id === 'u-bezroli')
+
+  await login('administrator@partpark.example', 'Administracja platformy')
+  await t.page.waitForSelector('.accounts li')
+  ok((await t.page.locator('.accounts li').count()) === 6, 'liczba kont na liście: ' + (await t.page.locator('.accounts li').count()))
+  // Konto, które czeka na rolę, jest pierwsze; administratorzy na końcu i bez pól.
+  const first = await t.page.locator('.accounts li').first().innerText()
+  ok(first.includes('bezroli@partpark.example') && first.includes('Bez roli'), 'pierwszy wiersz: ' + first)
+  const own = row('administrator@partpark.example')
+  ok((await own.locator('select, button').count()) === 0, 'wiersz administratora ma pola do zmiany roli')
+  ok((await own.innerText()).includes('To Twoje konto') && (await own.innerText()).includes('Roli administratora nie zmienisz w aplikacji'), 'opis wiersza administratora: ' + (await own.innerText()))
+  const options = await row('bezroli@').locator('.acc-role select option').allInnerTexts()
+  ok(options.join('|') === 'Bez roli|Klient|Producent', 'role do wyboru: ' + options.join('|'))
+
+  // Producent: najpierw trzeba wskazać producenta.
+  const r = row('bezroli@')
+  const save = r.locator('.acc-save')
+  ok(await save.isDisabled(), '„Zapisz” aktywne bez zmiany')
+  ok((await r.locator('.acc-prod').count()) === 0, 'lista producentów widoczna przed wyborem roli „Producent”')
+  await r.locator('.acc-role select').selectOption('producent')
+  ok(await save.isDisabled(), '„Zapisz” aktywne bez wskazanego producenta')
+  const producers = await r.locator('.acc-prod select option').allInnerTexts()
+  ok(producers.join('|') === 'Wybierz producenta|Producent B|Producent C|Producent D', 'lista producentów: ' + producers.join('|'))
+  await r.locator('.acc-prod select').selectOption({ label: 'Producent D' })
+  await snap(t, '9-konta-i-role')
+  await save.click()
+  await r.locator('[role=status]').waitFor()
+  await snap(t, '9b-konta-i-role-po-zapisie', true)
+  ok((await r.locator('.tag').innerText()) === 'Producent · Producent D', 'pigułka po zapisie: ' + (await r.locator('.tag').innerText()))
+  ok((await tiles()) === '3/2/1/0', 'kafle po nadaniu roli producenta: ' + (await tiles()))
+  ok(target().role === 'producent' && target().producer_id === 'pr-d', 'zapis roli producenta nie dotarł do serwera')
+  ok(await save.isDisabled(), '„Zapisz” aktywne po zapisie')
+  const patch = t.db.calls.filter((c) => c.method === 'PATCH')
+  ok(patch.length === 1 && patch[0].path === '/rest/v1/profiles' && patch[0].aal === 'aal2', 'żądanie zmiany roli: ' + JSON.stringify(patch))
+
+  // To konto po zalogowaniu jest producentem D i widzi tylko jego produkt.
+  await logout()
+  await login('bezroli@partpark.example', 'sBoM Studio · Repozytorium')
+  await t.page.waitForSelector('.products li')
+  const asProducer = await t.page.locator('body').innerText()
+  ok((await t.page.locator('.products li').count()) === 1 && asProducer.includes('Pompa odśrodkowa') && !asProducer.includes('Wózek') && !asProducer.includes('Krzesło'), 'ekran nowego producenta: ' + asProducer.slice(0, 200))
+  await logout()
+
+  // Odmowa serwera (zero zmienionych wierszy) daje komunikat i nie zmienia pigułki.
+  await login('administrator@partpark.example', 'Administracja platformy')
+  await t.page.waitForSelector('.accounts li')
+  const refuse = (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: '[]' })
+      : route.fallback()
+  await t.ctx.route(API + '/rest/v1/profiles*', refuse)
+  await r.locator('.acc-role select').selectOption('klient')
+  ok((await r.locator('.acc-prod').count()) === 0, 'lista producentów została po zmianie roli na „Klient”')
+  await save.click()
+  await r.locator('[role=alert]').waitFor()
+  ok((await r.locator('[role=alert]').innerText()).includes('Nie udało się zapisać roli'), 'komunikat po odmowie: ' + (await r.locator('[role=alert]').innerText()))
+  await snap(t, '9c-konta-i-role-odmowa')
+  ok((await r.locator('.tag').innerText()) === 'Producent · Producent D' && target().role === 'producent', 'rola zmieniona mimo odmowy')
+  await t.ctx.unroute(API + '/rest/v1/profiles*', refuse)
+
+  // Klient: producent znika z profilu.
+  await save.click()
+  await r.locator('[role=status]').waitFor()
+  ok((await r.locator('.tag').innerText()) === 'Klient' && (await r.locator('[role=alert]').count()) === 0, 'pigułka po zmianie na klienta: ' + (await r.locator('.tag').innerText()))
+  ok(target().role === 'klient' && target().producer_id === null, 'zapis roli klienta: ' + JSON.stringify(profile(target())))
+  ok((await tiles()) === '4/1/1/0', 'kafle po zmianie na klienta: ' + (await tiles()))
+  await logout()
+  await login('bezroli@partpark.example', 'Katalog')
+  await t.page.waitForSelector('.products li')
+  ok((await t.page.locator('.products li').count()) === 3, 'nowy klient nie widzi wszystkich opublikowanych produktów')
+  await logout()
+
+  // Zdjęcie roli.
+  await login('administrator@partpark.example', 'Administracja platformy')
+  await t.page.waitForSelector('.accounts li')
+  await r.locator('.acc-role select').selectOption('')
+  await save.click()
+  await r.locator('[role=status]').waitFor()
+  ok((await r.locator('.tag').innerText()) === 'Bez roli' && target().role === null, 'zdjęcie roli')
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('administrator na telefonie: lista kont mieści się w szerokości okna', async () => {
+  const t = await open()
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('administrator@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'Administracja platformy')
+  await t.page.waitForSelector('.accounts li')
+  const r = t.page.locator('.accounts li', { hasText: 'bezroli@' })
+  await r.locator('.acc-role select').selectOption('producent')
+  await r.locator('.acc-prod select').selectOption({ label: 'Producent B' })
+  await snap(t, '10-konta-i-role-telefon')
+  const size = await t.page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: window.innerWidth }))
+  ok(size.page <= size.window, 'ekran administratora przewija się w poziomie: ' + JSON.stringify(size))
+  const box = await r.locator('.acc-save').boundingBox()
+  ok(box && box.x >= 0 && box.x + box.width <= size.window, '„Zapisz” poza oknem')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })

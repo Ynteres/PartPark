@@ -18,8 +18,10 @@ const U = {
   producentB: '00000000-0000-4000-8000-000000000003',
   producentD: '00000000-0000-4000-8000-000000000004',
   admin: '00000000-0000-4000-8000-000000000005',
-  bezProfilu: '00000000-0000-4000-8000-000000000006',
+  bezRoli: '00000000-0000-4000-8000-000000000006',
+  admin2: '00000000-0000-4000-8000-000000000007',
 }
+const NOWE = '00000000-0000-4000-8000-000000000099'
 
 before(async () => {
   await db.exec(`
@@ -44,13 +46,16 @@ before(async () => {
       ('${U.producentB}', 'producent-b@partpark.example'),
       ('${U.producentD}', 'producent-d@partpark.example'),
       ('${U.admin}', 'administrator@partpark.example'),
-      ('${U.bezProfilu}', 'bez-profilu@partpark.example');
-    insert into public.profiles (user_id, role, producer_id) values
-      ('${U.klientPompa}', 'klient', null),
-      ('${U.klientWozek}', 'klient', null),
-      ('${U.producentB}', 'producent', (select id from public.producers where name = 'Producent B')),
-      ('${U.producentD}', 'producent', (select id from public.producers where name = 'Producent D')),
-      ('${U.admin}', 'administrator', null);
+      ('${U.bezRoli}', 'bez-roli@partpark.example'),
+      ('${U.admin2}', 'administrator-2@partpark.example');
+    -- Profile założył wyzwalacz na auth.users. Role nadaje tu właściciel bazy, tak jak w panelu Supabase.
+    update public.profiles set role = 'klient' where user_id in ('${U.klientPompa}', '${U.klientWozek}');
+    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent B')
+      where user_id = '${U.producentB}';
+    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent D')
+      where user_id = '${U.producentD}';
+    update public.profiles set role = 'administrator' where user_id in ('${U.admin}', '${U.admin2}');
+    -- Wpisy z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła już z nich nie korzysta.
     insert into public.client_product_access (client_id, product_id) values
       ('${U.klientPompa}', (select id from public.products where code = 'HT-50-160')),
       ('${U.klientWozek}', (select id from public.products where code = 'PT-2500'));
@@ -75,6 +80,20 @@ async function jako(claims, fn) {
 }
 
 const token = (sub, aal = 'aal2') => ({ sub, aal, role: 'authenticated' })
+// Zmienia konto w trakcie tej samej transakcji, żeby sprawdzić skutek zmiany oczami innego konta.
+const przelacz = (tx, claims) => tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
+const WSZYSTKIE = ['ER-300', 'HT-50-160', 'PT-2500']
+const producent = (nazwa) => `(select id from public.producers where name = '${nazwa}')`
+// Próba zmiany roli jako dane konto. Zwraca liczbę zmienionych wierszy.
+const zmienRole = (claims, cel, rola, prod = 'null') =>
+  jako(claims, async (tx) =>
+    (
+      await tx.query(
+        `update public.profiles set role = ${rola ? `'${rola}'` : 'null'}, producer_id = ${prod}
+         where user_id = '${cel}' returning user_id`,
+      )
+    ).rows.length,
+  )
 
 async function widok(claims) {
   return jako(claims, async (tx) => ({
@@ -103,14 +122,14 @@ async function czesci(claims) {
 
 const BEZ_CZESCI = { produkty: [], czesci: 0, komplety: 0, indeksy: 0 }
 
-test('klient widzi tylko wskazany produkt, jego producenta, swój profil i swój dostęp', async () => {
+test('klient widzi wszystkie opublikowane produkty, ich producentów i tylko swój profil', async () => {
   assert.deepEqual(await widok(token(U.klientPompa)), {
-    produkty: ['HT-50-160'],
-    producenci: ['Producent D'],
+    produkty: WSZYSTKIE,
+    producenci: ['Producent B', 'Producent C', 'Producent D'],
     profile: 1,
     dostep: 1,
   })
-  assert.deepEqual((await widok(token(U.klientWozek))).produkty, ['PT-2500'])
+  assert.deepEqual((await widok(token(U.klientWozek))).produkty, WSZYSTKIE)
 })
 
 test('producent widzi tylko produkty swojego producenta i nie widzi dostępu klientów', async () => {
@@ -125,9 +144,9 @@ test('producent widzi tylko produkty swojego producenta i nie widzi dostępu kli
 
 test('administrator widzi wszystko', async () => {
   assert.deepEqual(await widok(token(U.admin)), {
-    produkty: ['ER-300', 'HT-50-160', 'PT-2500'],
+    produkty: WSZYSTKIE,
     producenci: ['Producent B', 'Producent C', 'Producent D'],
-    profile: 5,
+    profile: 7,
     dostep: 2,
   })
 })
@@ -139,8 +158,8 @@ test('bez drugiego składnika (aal1) nikt nie widzi żadnego wiersza', async () 
   assert.deepEqual(await widok({ sub: U.admin, role: 'authenticated' }), NIC)
 })
 
-test('konto bez profilu nie widzi żadnego wiersza', async () => {
-  assert.deepEqual(await widok(token(U.bezProfilu)), NIC)
+test('konto bez roli widzi tylko własny profil', async () => {
+  assert.deepEqual(await widok(token(U.bezRoli)), { ...NIC, profile: 1 })
 })
 
 test('niezalogowany (anon) nie ma dostępu do tabel ani do funkcji pomocniczych', async () => {
@@ -150,14 +169,19 @@ test('niezalogowany (anon) nie ma dostępu do tabel ani do funkcji pomocniczych'
     'select * from public.profiles',
     'select * from public.client_product_access',
     'select private.user_role()',
+    `update public.profiles set role = 'klient'`,
   ]) {
     await assert.rejects(jako(null, (tx) => tx.query(sql)), /permission denied/, sql)
   }
 })
 
-test('zalogowany użytkownik niczego nie zapisze, także administrator', async () => {
+test('poza rolą i producentem w profilu zalogowany użytkownik niczego nie zapisze, także administrator', async () => {
   const proby = [
-    [U.klientPompa, `update public.profiles set role = 'administrator' where user_id = '${U.klientPompa}'`],
+    [U.klientPompa, `update public.profiles set email = 'x' where user_id = '${U.klientPompa}'`],
+    [U.admin, `update public.profiles set email = 'x' where user_id = '${U.bezRoli}'`],
+    [U.admin, `update public.profiles set user_id = '${NOWE}' where user_id = '${U.bezRoli}'`],
+    [U.admin, `update public.profiles set role_changed_by = null`],
+    [U.admin, `delete from public.profiles where user_id = '${U.bezRoli}'`],
     [
       U.klientPompa,
       `insert into public.client_product_access (client_id, product_id)
@@ -166,7 +190,7 @@ test('zalogowany użytkownik niczego nie zapisze, także administrator', async (
     [U.producentB, `update public.products set name = 'x'`],
     [U.admin, `insert into public.producers (name) values ('Producent X')`],
     [U.admin, `delete from public.client_product_access`],
-    [U.admin, `insert into public.profiles (user_id, role) values ('${U.bezProfilu}', 'administrator')`],
+    [U.admin, `insert into public.profiles (user_id, role) values ('${NOWE}', 'klient')`],
   ]
   for (const [id, sql] of proby) {
     await assert.rejects(jako(token(id), (tx) => tx.query(sql)), /permission denied/, sql)
@@ -184,19 +208,112 @@ test('dostęp do produktu można nadać tylko kontu klienta', async () => {
   )
 })
 
-test('konto producenta musi mieć producenta, a pozostałe role nie mogą go mieć', async () => {
-  await assert.rejects(
-    db.query(`insert into public.profiles (user_id, role) values ($1, 'producent')`, [U.bezProfilu]),
-    /profiles_producent_ma_producenta/,
-  )
-  await assert.rejects(
-    db.query(
-      `insert into public.profiles (user_id, role, producer_id)
-         select $1, 'klient', id from public.producers limit 1`,
-      [U.bezProfilu],
-    ),
-    /profiles_producent_ma_producenta/,
-  )
+test('konto producenta musi mieć producenta, a pozostałe role i konto bez roli nie mogą go mieć', async () => {
+  const b = producent('Producent B')
+  for (const zmiana of [`role = 'producent'`, `role = 'klient', producer_id = ${b}`, `producer_id = ${b}`]) {
+    await assert.rejects(
+      db.query(`update public.profiles set ${zmiana} where user_id = $1`, [U.bezRoli]),
+      /profiles_producent_ma_producenta/,
+      zmiana,
+    )
+  }
+  // Te same ograniczenia obowiązują administratora w aplikacji.
+  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'producent'), /profiles_producent_ma_producenta/)
+  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'klient', b), /profiles_producent_ma_producenta/)
+})
+
+test('każde nowe konto dostaje profil bez roli, a zmiana e-maila trafia do profilu', async () => {
+  const profil = async () =>
+    (await db.query(`select email, role, producer_id from public.profiles where user_id = $1`, [NOWE])).rows
+  try {
+    await db.query(`insert into auth.users (id, email) values ($1, 'nowe@partpark.example')`, [NOWE])
+    assert.deepEqual(await profil(), [{ email: 'nowe@partpark.example', role: null, producer_id: null }])
+    assert.deepEqual(await widok(token(NOWE)), { ...NIC, profile: 1 })
+    await db.query(`update auth.users set email = 'zmienione@partpark.example' where id = $1`, [NOWE])
+    assert.equal((await profil())[0].email, 'zmienione@partpark.example')
+  } finally {
+    await db.query(`delete from auth.users where id = $1`, [NOWE])
+  }
+  assert.deepEqual(await profil(), [])
+})
+
+test('administrator nadaje i zdejmuje role klienta i producenta, a zmiana działa od razu', async () => {
+  // Konto bez roli zostaje klientem i widzi katalog.
+  const jakoKlient = await jako(token(U.admin), async (tx) => {
+    const zmiana = await tx.query(
+      `update public.profiles set role = 'klient', producer_id = null where user_id = '${U.bezRoli}'
+       returning role, role_changed_by, role_changed_at is not null as ma_date`,
+    )
+    assert.deepEqual(zmiana.rows, [{ role: 'klient', role_changed_by: U.admin, ma_date: true }])
+    await przelacz(tx, token(U.bezRoli))
+    return (await tx.query('select code from public.products order by code')).rows.map((r) => r.code)
+  })
+  assert.deepEqual(jakoKlient, WSZYSTKIE)
+
+  // Konto bez roli zostaje producentem B i widzi tylko jego produkt.
+  const jakoProducent = await jako(token(U.admin), async (tx) => {
+    await tx.query(
+      `update public.profiles set role = 'producent', producer_id = ${producent('Producent B')}
+       where user_id = '${U.bezRoli}'`,
+    )
+    await przelacz(tx, token(U.bezRoli))
+    return (await tx.query('select code from public.products order by code')).rows.map((r) => r.code)
+  })
+  assert.deepEqual(jakoProducent, ['PT-2500'])
+
+  // Producent przepisany do innego producenta traci stare dane i dostaje nowe.
+  const przepisany = await jako(token(U.admin), async (tx) => {
+    await tx.query(
+      `update public.profiles set producer_id = ${producent('Producent D')} where user_id = '${U.producentB}'`,
+    )
+    await przelacz(tx, token(U.producentB))
+    return (await tx.query('select code from public.products order by code')).rows.map((r) => r.code)
+  })
+  assert.deepEqual(przepisany, ['HT-50-160'])
+
+  // Zdjęcie roli odbiera dostęp do danych.
+  const bezRoli = await jako(token(U.admin), async (tx) => {
+    await tx.query(`update public.profiles set role = null, producer_id = null where user_id = '${U.klientPompa}'`)
+    await przelacz(tx, token(U.klientPompa))
+    return (await tx.query('select code from public.products')).rows.length
+  })
+  assert.equal(bezRoli, 0)
+
+  // Każda próba była wycofana, więc stan kont jest taki jak na początku.
+  assert.deepEqual((await widok(token(U.bezRoli))).produkty, [])
+  assert.deepEqual((await widok(token(U.producentB))).produkty, ['PT-2500'])
+})
+
+test('roli administratora nie da się nadać ani zdjąć w aplikacji', async () => {
+  // Nadanie roli administratora odrzuca reguła dostępu.
+  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'administrator'), /row-level security/)
+  await assert.rejects(zmienRole(token(U.admin), U.klientPompa, 'administrator'), /row-level security/)
+  // Administrator nie zmieni swojego konta ani konta innego administratora.
+  assert.equal(await zmienRole(token(U.admin), U.admin, 'klient'), 0)
+  assert.equal(await zmienRole(token(U.admin), U.admin, 'administrator'), 0)
+  assert.equal(await zmienRole(token(U.admin), U.admin2, 'klient'), 0)
+  assert.equal(await zmienRole(token(U.admin), U.admin2, null), 0)
+})
+
+test('ról nie zmieni nikt poza administratorem z drugim składnikiem', async () => {
+  const d = producent('Producent D')
+  const proby = [
+    // Klient nie zrobi z siebie administratora ani producenta i nie zmieni cudzego konta.
+    [token(U.klientPompa), U.klientPompa, 'administrator', 'null'],
+    [token(U.klientPompa), U.klientPompa, 'producent', d],
+    [token(U.klientPompa), U.klientWozek, null, 'null'],
+    // Producent B nie przepisze się do producenta D i nie zmieni konta producenta D.
+    [token(U.producentB), U.producentB, 'producent', d],
+    [token(U.producentB), U.producentD, 'klient', 'null'],
+    // Konto bez roli nie nada sobie roli.
+    [token(U.bezRoli), U.bezRoli, 'klient', 'null'],
+    // Administrator bez drugiego składnika niczego nie zmieni.
+    [token(U.admin, 'aal1'), U.bezRoli, 'klient', 'null'],
+    [{ sub: U.admin, role: 'authenticated' }, U.bezRoli, 'klient', 'null'],
+  ]
+  for (const [claims, cel, rola, prod] of proby) {
+    assert.equal(await zmienRole(claims, cel, rola, prod), 0, JSON.stringify([claims.sub, cel, rola]))
+  }
 })
 
 test('dane pilotażu: 25 części zamiennych, wirnik pompy z kompletem za 1099,40 zł', async () => {
@@ -215,24 +332,14 @@ test('dane pilotażu: 25 części zamiennych, wirnik pompy z kompletem za 1099,4
   assert.equal(kit.rows[0].pozycje, 4)
 })
 
-test('klient widzi części, komplety i indeksy tylko wskazanego produktu', async () => {
-  const pompa = await czesci(token(U.klientPompa))
-  assert.deepEqual(pompa.produkty, ['HT-50-160'])
-  assert.equal(pompa.czesci, 10)
-  const wozek = await czesci(token(U.klientWozek))
-  assert.deepEqual(wozek.produkty, ['PT-2500'])
-  assert.equal(wozek.czesci, 10)
-  // Indeksy serwisowe: tylko te z kompletów widocznych części, w cenniku tego producenta.
-  const indeksy = await jako(token(U.klientPompa), async (tx) =>
-    (
-      await tx.query(
-        `select distinct pr.name from public.service_items s join public.producers pr on pr.id = s.producer_id`,
-      )
-    ).rows.map((r) => r.name),
-  )
-  assert.deepEqual(indeksy, ['Producent D'])
-  assert.ok(pompa.komplety > 0 && pompa.indeksy > 0)
-  assert.notEqual(pompa.komplety, wozek.komplety)
+test('klient widzi części i komplety wszystkich opublikowanych produktów, a indeksy tylko z kompletów', async () => {
+  const klient = await czesci(token(U.klientPompa))
+  // Indeksy serwisowe: tylko te, które są w kompletach, a nie cały cennik producenta.
+  const wKompletach = (
+    await db.query(`select count(distinct service_item_id)::int as n from public.part_kit_items`)
+  ).rows[0].n
+  assert.deepEqual(klient, { produkty: WSZYSTKIE, czesci: 32, komplety: 48, indeksy: wKompletach })
+  assert.deepEqual(await czesci(token(U.klientWozek)), klient)
 })
 
 test('klient nie widzi produktu bez opublikowanej wersji sBoM ani jego części', async () => {
@@ -246,11 +353,13 @@ test('klient nie widzi produktu bez opublikowanej wersji sBoM ani jego części'
   `)
   try {
     const klient = await czesci(token(U.klientPompa))
-    assert.deepEqual(klient.produkty, ['HT-50-160'])
-    assert.equal(klient.czesci, 10)
-    assert.deepEqual((await widok(token(U.klientPompa))).produkty, ['HT-50-160'])
+    assert.deepEqual(klient.produkty, WSZYSTKIE)
+    assert.equal(klient.czesci, 32)
+    assert.deepEqual((await widok(token(U.klientPompa))).produkty, WSZYSTKIE)
+    // Właściciel widzi wersję roboczą, inny producent nie.
     assert.deepEqual((await widok(token(U.producentD))).produkty, ['HT-50-160', 'HT-ROBOCZY'])
     assert.equal((await czesci(token(U.producentD))).czesci, 11)
+    assert.deepEqual((await widok(token(U.producentB))).produkty, ['PT-2500'])
   } finally {
     await db.exec(`delete from public.products where code = 'HT-ROBOCZY'`)
   }
@@ -261,14 +370,79 @@ test('producent widzi części i indeksy swojego producenta, administrator wszys
   assert.deepEqual(b.produkty, ['PT-2500'])
   assert.equal(b.indeksy, 10)
   const wszystko = await czesci(token(U.admin))
-  assert.deepEqual(wszystko, { produkty: ['ER-300', 'HT-50-160', 'PT-2500'], czesci: 32, komplety: 48, indeksy: 28 })
+  assert.deepEqual(wszystko, { produkty: WSZYSTKIE, czesci: 32, komplety: 48, indeksy: 28 })
 })
 
-test('bez drugiego składnika i bez profilu nikt nie widzi części, kompletów ani indeksów', async () => {
+test('producent nie zobaczy danych innego producenta, także gdy zna ich identyfikatory', async () => {
+  // Identyfikatory zebrane przez właściciela bazy: po jednym wierszu każdego producenta z każdej tabeli.
+  const cudze = async (nazwa) =>
+    (
+      await db.query(
+        `select pr.id as producent, p.id as produkt, c.id as czesc, k.id as komplet, s.id as indeks, f.user_id as konto
+         from public.producers pr
+         join public.products p on p.producer_id = pr.id
+         join lateral (select id from public.parts where product_id = p.id and is_spare limit 1) c on true
+         join lateral (
+           select k.id from public.part_kit_items k join public.parts kp on kp.id = k.part_id
+           where kp.product_id = p.id limit 1) k on true
+         join lateral (select id from public.service_items where producer_id = pr.id limit 1) s on true
+         left join public.profiles f on f.producer_id = pr.id
+         where pr.name = $1`,
+        [nazwa],
+      )
+    ).rows[0]
+  const pytania = (x) => [
+    ['producers', `select 1 from public.producers where id = '${x.producent}'`],
+    ['products', `select 1 from public.products where id = '${x.produkt}'`],
+    ['products po producencie', `select 1 from public.products where producer_id = '${x.producent}'`],
+    ['parts', `select 1 from public.parts where id = '${x.czesc}'`],
+    ['parts po produkcie', `select 1 from public.parts where product_id = '${x.produkt}'`],
+    ['part_kit_items', `select 1 from public.part_kit_items where id = '${x.komplet}'`],
+    ['service_items', `select 1 from public.service_items where id = '${x.indeks}'`],
+    ['service_items po producencie', `select 1 from public.service_items where producer_id = '${x.producent}'`],
+    ['profiles po producencie', `select 1 from public.profiles where producer_id = '${x.producent}'`],
+  ]
+  const liczby = (claims, x) =>
+    jako(claims, async (tx) => {
+      const wynik = {}
+      for (const [nazwa, sql] of pytania(x)) wynik[nazwa] = (await tx.query(sql)).rows.length
+      return wynik
+    })
+  const b = await cudze('Producent B')
+  const c = await cudze('Producent C')
+  const d = await cudze('Producent D')
+  const zero = Object.fromEntries(pytania(b).map(([nazwa]) => [nazwa, 0]))
+
+  // Producent B: nic od C i D. Producent D: nic od B i C.
+  assert.deepEqual(await liczby(token(U.producentB), c), zero)
+  assert.deepEqual(await liczby(token(U.producentB), d), zero)
+  assert.deepEqual(await liczby(token(U.producentD), b), zero)
+  assert.deepEqual(await liczby(token(U.producentD), c), zero)
+  // Te same pytania o własne dane zwracają wiersze, więc zera wyżej nie biorą się z błędu w pytaniach.
+  for (const n of Object.values(await liczby(token(U.producentB), b))) assert.ok(n > 0)
+
+  // Pełny obraz producenta B: wszystko, co widzi, należy do producenta B.
+  const obraz = await jako(token(U.producentB), async (tx) => ({
+    producenci: (await tx.query('select name from public.producers')).rows.map((r) => r.name),
+    wlascicieleProduktow: (await tx.query('select distinct producer_id from public.products')).rows.map((r) => r.producer_id),
+    wlascicieleIndeksow: (await tx.query('select distinct producer_id from public.service_items')).rows.map((r) => r.producer_id),
+    produktyCzesci: (await tx.query('select distinct product_id from public.parts')).rows.map((r) => r.product_id),
+    konta: (await tx.query('select user_id, email from public.profiles')).rows,
+  }))
+  assert.deepEqual(obraz, {
+    producenci: ['Producent B'],
+    wlascicieleProduktow: [b.producent],
+    wlascicieleIndeksow: [b.producent],
+    produktyCzesci: [b.produkt],
+    konta: [{ user_id: U.producentB, email: 'producent-b@partpark.example' }],
+  })
+})
+
+test('bez drugiego składnika i bez roli nikt nie widzi części, kompletów ani indeksów', async () => {
   for (const id of [U.klientPompa, U.producentB, U.admin]) {
     assert.deepEqual(await czesci(token(id, 'aal1')), BEZ_CZESCI)
   }
-  assert.deepEqual(await czesci(token(U.bezProfilu)), BEZ_CZESCI)
+  assert.deepEqual(await czesci(token(U.bezRoli)), BEZ_CZESCI)
   for (const sql of ['select * from public.parts', 'select * from public.part_kit_items', 'select * from public.service_items']) {
     await assert.rejects(jako(null, (tx) => tx.query(sql)), /permission denied/, sql)
   }
@@ -334,4 +508,22 @@ test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego 
     ['client_product_access', 'part_kit_items', 'parts', 'producers', 'products', 'profiles', 'service_items'],
   )
   for (const r of rows) assert.ok(r.rls && r.wymaga_aal2, `tabela ${r.tabela}`)
+})
+
+test('jedyne prawo zapisu w aplikacji to zmiana roli i producenta w profilu', async () => {
+  const tabele = await db.query(`
+    select grantee, table_name, privilege_type from information_schema.role_table_grants
+    where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC') and privilege_type <> 'SELECT'`)
+  assert.deepEqual(tabele.rows, [])
+  const kolumny = await db.query(`
+    select grantee, table_name, column_name, privilege_type from information_schema.column_privileges
+    where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC') and privilege_type <> 'SELECT'
+    order by column_name`)
+  assert.deepEqual(kolumny.rows, [
+    { grantee: 'authenticated', table_name: 'profiles', column_name: 'producer_id', privilege_type: 'UPDATE' },
+    { grantee: 'authenticated', table_name: 'profiles', column_name: 'role', privilege_type: 'UPDATE' },
+  ])
+  const anon = await db.query(`
+    select 1 from information_schema.role_table_grants where table_schema = 'public' and grantee = 'anon'`)
+  assert.equal(anon.rows.length, 0)
 })
