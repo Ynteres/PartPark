@@ -7,7 +7,7 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu: wskazuj�
 | Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.11 i cztery kroki aplikacji MVP: logowanie z rolami, ekrany klienta „Produkt” i „Części”, panel administratora „Konta i role” i sBoM Studio producenta (Repozytorium z importem pliku STEP, Przegląd, Publikacja, Cennik). Wszystkie cztery są wdrożone na Vercel i Supabase (strona: 2026-12-07) |
 | Charakter | Projekt szkoleniowy. Wszystkie dane w prototypie są fikcyjne |
 | Co jest w repozytorium | Prototyp (źródła, plik gotowy do otwarcia, testy), aplikacja MVP z logowaniem, baza i dokumentacja |
-| Czego jeszcze nie ma | Kont klienta i producenta w bazie (jest konto administratora i jedno konto bez roli) oraz ekranów klienta „Zapytanie” i „Potwierdzenie” z wysyłką e-mailem |
+| Czego jeszcze nie ma | Konta klienta w bazie (są konta administratora i producenta) oraz ekranów klienta „Zapytanie” i „Potwierdzenie” z wysyłką e-mailem |
 
 ## Jak obejrzeć prototyp
 
