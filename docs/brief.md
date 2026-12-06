@@ -81,7 +81,10 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Na starcie MVP jest od jednego do trzech producentów, a największy ma do 20 produktów. Pilotaż nie obejmuje placów zabaw; pozostałe branże z prototypu zostają: intralogistyka, meble biurowe i pompy przemysłowe. Produkty placów zabaw są też usunięte z prototypu i z demo (wersja 12).
 - Konta, przypisania producentów i domyślne dane firmy (sześć pól formularza zapytania) wprowadza administrator PartPark w panelu Supabase. Klient może zmienić dane dla jednego zapytania.
 - Hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark.
-- Pierwsze hasło jest wysyłane na wcześniej zweryfikowany adres e-mail użytkownika.
+- Nowy użytkownik dostaje e-mailem jednorazowy link i sam ustawia hasło. Zastępuje to wcześniejsze ustalenie o haśle wysyłanym e-mailem.
+- Klient widzi tylko produkty, które wskazał mu administrator PartPark, a nie cały katalog producenta.
+- Logują się trzy role: klient, producent (właściciel produktu w sBoM Studio) i administrator platformy.
+- Aplikacja MVP powstaje w React z TypeScript i działa na Vercel.
 - Część zamienna bez ceny poglądowej blokuje publikację, tak jak część bez indeksu.
 - Po odrzuceniu wiadomości klient może pobrać pliki PDF i XML.
 - Wniosek o dostęp do produktów kolejnego producenta to e-mail do administratora PartPark.

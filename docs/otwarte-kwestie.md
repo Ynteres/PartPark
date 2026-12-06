@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Stan na | 2026-12-05, po serii pytań do właściciela PartPark i po wysłaniu zmian na GitHub |
-| Co się zmieniło | Z 51 pozycji z poprzedniej wersji listy właściciel rozstrzygnął wszystkie decyzje (Z1–Z19) i odpowiedział na pytania O1–O11. Po kolejnych odpowiedziach doszły: limit 20 MB dla plików STEP (O6), prototyp w wersji 12 bez placów zabaw (P1) i pierwsze hasło e-mailem (H3). Odpowiedzi są naniesione do `SPEC.md` 1.6 i pozostałych dokumentów |
-| Co zostało | 5 otwartych pozycji, 9 czynności po stronie właściciela, 11 założeń do sprawdzenia przed budową |
+| Stan na | 2026-12-06, po wysłaniu aplikacji MVP na GitHub i uruchomieniu jej na Vercel i Supabase |
+| Co się zmieniło | Z 51 pozycji z poprzedniej wersji listy właściciel rozstrzygnął wszystkie decyzje (Z1–Z19) i odpowiedział na pytania O1–O11. Po kolejnych odpowiedziach doszły: limit 20 MB dla plików STEP (O6), prototyp w wersji 12 bez placów zabaw (P1) i pierwsze hasło e-mailem (H3). Potem właściciel rozstrzygnął hosting, bibliotekę interfejsu i pierwsze hasło (H1–H3) oraz dostęp klienta do wybranych produktów, a pierwszy krok aplikacji MVP, logowanie, jest zbudowany. Odpowiedzi są naniesione do `SPEC.md` 1.7 i pozostałych dokumentów. 2026-12-06 katalogi `app/` i `supabase/` trafiły na GitHub, aplikacja działa pod adresem `https://partpark-app.vercel.app`, a baza w projekcie Supabase `partpark` we Frankfurcie |
+| Co zostało | 2 otwarte pozycje, 12 czynności po stronie właściciela, 14 założeń do sprawdzenia |
 
 Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U** uzupełnienie w dokumencie, **S** sprawdzenie techniczne.
 
@@ -12,16 +12,8 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 
 | Nr | Kwestia | Kto | Kiedy potrzebne |
 |---|---|---|---|
-| H3 | Pierwsze hasło idzie e-mailem na zweryfikowany adres (Twoja decyzja). Zostają dwa pytania: jak adres jest weryfikowany przed wysyłką oraz czy hasło z wiadomości jest jednorazowe i użytkownik zmienia je przy pierwszym logowaniu. Tło jest pod tabelą | Ty | Przed budową logowania |
-| H1 | Hosting aplikacji MVP: czy Vercel, na którym działa demo | Ty | Przy starcie budowy |
-| H2 | Biblioteka interfejsu. Wcześniejszy szkic proponował React z TypeScript | Ty | Przy starcie budowy |
 | U5 | `DESIGN.md` ma już wzór ekranu logowania (6.14). Nie ma wzoru sekcji „Poczta”, a w starszych sekcjach nadal opisuje wyszukiwarkę i przełącznik perspektywy | Ja, na Twoje polecenie | Przed budową modułu administratora |
 | U13 | Przekierowanie ze strony głównej demo na prototyp (Z18). Żeby je napisać, potrzebuję ustawień projektu `partpark-prototype` w panelu Vercel: Root Directory, Output Directory, Build Command | Ty podajesz ustawienia, ja piszę plik | Przed podaniem krótkiego adresu komukolwiek |
-
-**Tło do H3.** Dwie rzeczy, które warto znać przed odpowiedzią:
-
-- Dokumentacja Supabase, sprawdzona 2026-12-05: wbudowane wiadomości logowania (potwierdzenie rejestracji, zaproszenie, link albo kod jednorazowy, reset hasła) zawierają link albo kod jednorazowy, a ich szablony nie mają zmiennej z hasłem. Wiadomość z hasłem wymaga więc własnej wysyłki. W projektach w chmurze Supabase wymóg potwierdzenia adresu e-mail jest domyślnie włączony. Wbudowana poczta ma limit 2 wiadomości na godzinę.
-- Zalecenia OWASP, które znam, nie porównane dziś z aktualnym tekstem: zamiast hasła w wiadomości wysyła się jednorazowy link z krótkim terminem ważności. Gdy hasło idzie e-mailem, to jako jednorazowe, z wymuszoną zmianą przy pierwszym logowaniu. Zaznaczam to, bo ekran logowania miał powstać według najlepszych praktyk cyberbezpieczeństwa (U5). Decyzja jest Twoja.
 
 ## 2. Czynności po Twojej stronie
 
@@ -36,6 +28,8 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
    ```
 
    Po nich commit z „Testami zespołowymi” znika z lokalnej historii, a sam folder zostaje na dysku i jest pomijany przez `.gitignore`. `git status` pokaże jeszcze `docs/zalacznik-erp-api.md` jako plik nieśledzony: możesz go usunąć z dysku.
+
+   Po zmianach z 2026-12-06 kilka plików na GitHubie jest nowszych niż na dysku: `README.md`, `app/README.md`, `docs/otwarte-kwestie.md` i druga migracja w `supabase/migrations/`. `git status` pokaże je jako zmienione. Jeśli sam niczego w nich nie zmieniałeś, polecenie `git restore .` ustawi je na wersję z GitHuba. Mogę też zapisać te pliki w folderze, gdy komputer będzie połączony z tą rozmową.
 2. **Usuń oba zagnieżdżone klony** (Z19): foldery `PartPark\` i `PartPark-demo\` w `C:\0.Projekt\PartPark\`. Pierwszy ma to samo co `Ynteres/PartParkPlatform`. Drugi ma niewysłany commit `68ed0ec` z tymi samymi zmianami, które są już na GitHubie, więc nic w nim nie przepada.
 3. **Przejrzyj sekcje 6 i 7 w `SPEC.md`.** Napisałem je z Twoich odpowiedzi; zdanie „Pasuje, bo…” w sekcji 7 pochodzi z wcześniejszego szkicu.
 4. **Vercel: odłącz projekt `my-parts`** (Z15) i podaj mi ustawienia projektu `partpark-prototype` (U13).
@@ -44,6 +38,9 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 7. **Załóż testowe konto gmail.com** dla wersji demo, gdy zacznie się budowa wysyłki. Hasła nie zapisuj w repozytorium.
 8. **Pliki STEP trzymaj poza repozytorium.** Repozytorium jest publiczne, a pliki producenta mogą być poufne. Jeśli leżą w `C:\0.Projekt\PartPark\`, podaj nazwę folderu, a dopiszę go do `.gitignore`.
 9. **Ustal, z którego konta idą wysyłki.** Git na Twoim komputerze loguje się do GitHuba jako Jseretny-hub, a to konto nie ma prawa zapisu do `Ynteres/PartPark`: `git push` kończy się błędem 403. Albo dodaj Jseretny-hub jako współpracownika repozytorium, albo zaloguj gita jako Ynteres.
+10. **Wpisz klucz publiczny w Vercel**, jeśli jeszcze go tam nie ma. Supabase → projekt `partpark` → Project Settings → API Keys → skopiuj „Publishable key”. Vercel → projekt `partpark-app` → Environment Variables → dodaj `VITE_SUPABASE_PUBLISHABLE_KEY` z tą wartością i uruchom nowe wdrożenie. Bez klucza strona pokazuje komunikat „Aplikacja nie jest skonfigurowana”. Kluczy nie wpisuję za Ciebie, także publicznych.
+11. **Załóż pierwsze konta i sprawdź logowanie.** Supabase → Authentication → Users → zaproszenie na adres e-mail, potem wiersz w tabeli `profiles` według `app/README.md`, krok 3. Wbudowana poczta wysyła 2 wiadomości na godzinę. To jest zarazem próba S11 i S13. Mogę przejść to z Tobą w przeglądarce; adres e-mail, hasło i kod wpisujesz sam.
+12. **Zdecyduj, co ze starym projektem Supabase `supabase-aqua-flame`.** Jest pusty, działa w USA (`us-east-1`) i jest podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta. Nie usuwałem go, bo usunięcia nie da się cofnąć.
 
 ## 3. Decyzje i odpowiedzi z 2026-12-05
 
@@ -70,7 +67,11 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 | O5 | Serwer poczty | Dla celów demonstracyjnych przyjmujemy serwer poczty gmail.com |
 | N8 | Ustawienia MFA w module administratora | Wybór drugiego składnika: kod na e-mail, kod SMS albo Google Authenticator. W pierwszym wydaniu zostaje aplikacja uwierzytelniająca |
 | U5 | Ekran logowania | Wzór według najlepszych praktyk cyberbezpieczeństwa, zapisany w `DESIGN.md` 6.14 |
-| H3 | Pierwsze hasło | Twoje słowa: „hasło wysyłane jest na wcześniej zweryfikowany adres email”. Zapisane w `SPEC.md` (sekcja 2, M12, US11 K4) i w `DESIGN.md` 6.14. Dwa pytania pomocnicze są w części 1 |
+| H3 | Pierwsze hasło | Najpierw: hasło wysyłane na wcześniej zweryfikowany adres e-mail. Potem zmienione: nowy użytkownik dostaje jednorazowy link i sam ustawia hasło. Hasło nie idzie pocztą |
+| H1 | Hosting aplikacji MVP | Vercel, osobny projekt obok demo prototypu |
+| H2 | Biblioteka interfejsu | React z TypeScript |
+| — | Dostęp klienta | Tylko produkty wskazane klientowi, a nie cały katalog producenta. Zmienione M2, M12, US2 i US11 w `SPEC.md` |
+| — | Logowanie | Prawdziwe logowanie w aplikacji MVP dla trzech ról: klient, producent (właściciel produktu) i administrator platformy |
 | O7 | Zastrzeżenie cenowe | Treść robocza zostaje w MVP i w wersji demo, jedna dla wszystkich producentów. Prawnik zatwierdza ją przed startem produkcyjnym |
 | Z12 | Ekran „Instrukcje” | Dopisany do briefu. W `SPEC.md` jest w nice-to-have (N9), zgodnie z regułą, że must-have to tylko główna ścieżka |
 
@@ -105,7 +106,7 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 |---|---|---|
 | U1 | `SPEC.md` §6 „Kierunek budowy” | Napisana. Czeka na Twój przegląd |
 | U2 | `SPEC.md` §7 „Wygląd” | Napisana. Czeka na Twój przegląd |
-| U3 | Oznaczenia `[DO USTALENIA]` w `SPEC.md` | Zostały 3: pytania pomocnicze do pierwszego hasła (H3) oraz hosting i biblioteka interfejsu w sekcji 6 (H1, H2) |
+| U3 | Oznaczenia `[DO USTALENIA]` w `SPEC.md` | Nie zostało żadne |
 | U4 | Reguła dla części bez ceny | Jest w M10 i w US9 K3 |
 | U5 | Wzory ekranów w `DESIGN.md` | Wzór ekranu logowania jest w sekcji 6.14. Sekcja „Poczta” czeka |
 | U6 | `wyniki-testow.md` | Dopisany test T2, zapis o dacie T1, o pokazaniu wersji z zapytaniem Ewie i Cezaremu oraz o „Testach zespołowych” |
@@ -117,16 +118,18 @@ Identyfikatory są te same co wcześniej: **Z** decyzja, **O** odpowiedź, **U**
 | U12 | Repozytorium | `.gitignore` obejmuje „Testy zespołowe”. Zmiany wysłane 2026-12-05. Wyrównanie folderu roboczego jest po Twojej stronie |
 | U13 | Ustawienia wdrożenia demo | Czekają na dane z panelu Vercel |
 | U14 | Prototyp w wersji 12 | Zmienione: źródła, plik gotowy do otwarcia, trzy oczekiwania w testach i opisy w dokumentach. Zestawy testów „Ścieżki” i „Układ” kończą się wynikiem `ALL OK`. Zestaw „Formularz” w zwykłym uruchomieniu zatrzymał się w przeglądarce testowej na limicie 30 s ładowania strony przy trzecim oknie, tak samo na pliku wersji 11; ten sam test uruchomiony z osobną przeglądarką dla każdego okna kończy się wynikiem `ALL OK` w pięciu oknach. |
+| U15 | Logowanie w aplikacji MVP | Zbudowane w `app/` i `supabase/`, wysłane na GitHub i wdrożone 2026-12-06. 10 testów reguł dostępu i 9 scenariuszy ekranów w przeglądarce kończy się powodzeniem. Na prawdziwym projekcie sprawdziłem bazę, reguły dostępu i nagłówki strony. Samo logowanie czeka na klucz publiczny i pierwsze konto |
+| U16 | Uruchomienie na Vercel i Supabase | Opisane w `app/README.md`: co jest uruchomione, jak to odtworzyć, które ustawienia zostały domyślne. Doszła druga migracja, która odbiera prawo wywołania funkcji `rls_auto_enable` |
 
 Do briefu doszedł ekran „Instrukcje wymiany” w części 4 oraz lista ustaleń z 2026-12-05 w części 6.
 
 ## 5. Do sprawdzenia przed budową
 
-S1, S2, S10 i S11 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych punktów nie potwierdziłem. S1, S2, S4–S6 i S9–S11 są też w `SPEC.md`, sekcja 6.
+S1, S2 i S10–S12 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych punktów nie potwierdziłem. Od 2026-12-06 jest prawdziwy projekt Supabase, więc S1, S11, S13 i S14 da się sprawdzić przy pierwszym koncie. S1, S2, S4–S6 i S9–S12 są też w `SPEC.md`, sekcja 6.
 
 | Nr | Co sprawdzić |
 |---|---|
-| S1 | Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. **Potwierdzone w dokumentacji:** poziom logowania jest w polu `aal` tokenu, a reguła dostępu może wymagać `aal2`. Zostaje próba w projekcie |
+| S1 | Supabase: wymuszenie drugiego składnika w regułach dostępu do danych. **Potwierdzone w dokumentacji:** poziom logowania jest w polu `aal` tokenu, a reguła dostępu może wymagać `aal2`. Reguły są wgrane do projektu `partpark`. Zostaje próba z prawdziwym kontem |
 | S2 | Supabase: limit czasu funkcji po stronie serwera i połączenia wychodzące do serwera poczty. **Z dokumentacji:** 150 sekund w planie darmowym, 400 sekund w płatnych; porty 25 i 587 są zablokowane, portu 465 dokumentacja nie wymienia. Wysyłka przez gmail.com wymaga próby na porcie 465 albo użycia API Gmail |
 | S3 | Claude AI: trafność szkicu modelu na rysunkach pilotażowych i warunki przetwarzania danych. Dotyczy dopiero N5 |
 | S4 | Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na Twoich plikach STEP |
@@ -136,22 +139,27 @@ S1, S2, S10 i S11 porównałem 2026-12-05 z dokumentacją Supabase. Pozostałych
 | S8 | Układ z czytnikiem ekranu. Nie był sprawdzany |
 | S9 | Gmail: logowanie konta technicznego hasłem aplikacji, dzienny limit wysyłki i zasady Google dla wiadomości wysyłanych przez program |
 | S10 | Drugi składnik z N8. **Z dokumentacji Supabase:** drugim składnikiem może być aplikacja uwierzytelniająca albo telefon (SMS, WhatsApp); telefon to płatny dodatek i wymaga dostawcy SMS. Kodu na e-mail jako drugiego składnika dokumentacja nie wymienia, więc wymagałby własnego rozwiązania |
-| S11 | Pierwsze hasło e-mailem. **Z dokumentacji Supabase:** wbudowane wiadomości logowania zawierają link albo kod jednorazowy, a szablony nie mają zmiennej z hasłem, więc wiadomość z hasłem wymaga własnej wysyłki. Wbudowana poczta ma limit 2 wiadomości na godzinę, a dokumentacja zaleca własny serwer SMTP |
+| S11 | Zaproszenia e-mailem. **Z dokumentacji Supabase:** wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP. Do sprawdzenia w projekcie: czy zaproszenie działa przy wyłączonej rejestracji |
+| S12 | Funkcje bezpieczeństwa zależne od planu Supabase. **Z dokumentacji:** ochrona przed hasłami z wycieków oraz limit czasu sesji i bezczynności po stronie serwera są w planie Pro. W planie darmowym bezczynność pilnuje aplikacja |
+| S13 | Logowanie na prawdziwym projekcie Supabase: zaproszenie, ustawienie hasła, kod QR i ekrany ról. Projekt, baza i ustawienia są gotowe. Samo logowanie sprawdzone dotąd tylko na atrapie i na bazie testowej |
+| S14 | Dwa ustawienia Supabase zostawione na wartościach domyślnych: „Enable magic links and email OTP” (włączone) oraz „Limit duration of AAL1 sessions”. Przed zmianą trzeba sprawdzić, czy nie blokują zaproszeń i pierwszego logowania |
 
 ## 6. Stan repozytorium i demo
 
-Sprawdzone 2026-12-05.
+Sprawdzone 2026-12-06.
 
-- **GitHub.** `Ynteres/PartPark`, gałąź `main`. Zmiany z 2026-12-05 są wysłane: osiem commitów wgranych przez stronę GitHub z konta Ynteres, od `a593872` (źródła prototypu) do commita z dokumentami w `docs/`. Przed nimi gałąź kończyła się na `7207b36`.
-- **Folder roboczy.** `C:\0.Projekt\PartPark\` ma te same pliki co GitHub, ale inną historię: dwa lokalne commity, których nie ma na GitHubie (pusty `c49ee21` i `86d0385` z „Testami zespołowymi”), oraz zmiany bez commita. Wyrównanie opisuje część 2, punkt 1.
+- **GitHub.** `Ynteres/PartPark`, gałąź `main`. Zmiany z 2026-12-05 są wysłane: osiem commitów wgranych przez stronę GitHub z konta Ynteres, od `a593872` (źródła prototypu) do commita z dokumentami w `docs/`. 2026-12-06 doszły katalogi `app/` i `supabase/` (osiem commitów, od `50ca183` do `af9f77a`; 28 plików porównanych z kopią roboczą, wszystkie identyczne), a po nich druga migracja i dokumenty.
+- **Folder roboczy.** `C:\0.Projekt\PartPark\` ma te same pliki co GitHub, ale inną historię: dwa lokalne commity, których nie ma na GitHubie (pusty `c49ee21` i `86d0385` z „Testami zespołowymi”), oraz zmiany bez commita. Wyrównanie opisuje część 2, punkt 1. Katalogi `app/` i `supabase/` są na dysku i na GitHubie. Kilka plików zmienionych 2026-12-06 jest na GitHubie nowszych niż na dysku (część 2, punkt 1).
 - **Demo.** Pod adresem `https://partpark-prototype.vercel.app/partpark-prototyp.html` działa prototyp w wersji 12: plik jest identyczny z `prototype\partpark-prototyp.html` w repozytorium, a katalog ma trzy produkty. Strona główna tego adresu zwraca błąd 404.
-- **Strona prototypu w Claude.** Też pokazuje wersję 11. Zaktualizuję ją na Twoje polecenie.
+- **Strona prototypu w Claude.** Pokazuje wersję 11. Zaktualizuję ją na Twoje polecenie.
+- **Aplikacja MVP na Vercel.** Projekt `partpark-app` w zespole PartPark, katalog `app`, adres `https://partpark-app.vercel.app`. Budowanie przechodzi, serwer wysyła nagłówki bezpieczeństwa z `vercel.json`. Ustawiona jest zmienna `VITE_SUPABASE_URL`; klucz publiczny wpisuje właściciel (część 2, punkt 10). Adresu kontaktowego na ekranie logowania na razie nie ma, zgodnie z Twoją decyzją.
+- **Baza na Supabase.** Projekt `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Pierwsza próba z ogólnym regionem „Europe” trafiła do Londynu, czyli poza UE; ten pusty projekt usunąłem za Twoją zgodą. Wgrane: obie migracje i dane pilotażu. W bazie są 4 tabele z RLS, 14 reguł dostępu, żadnych uprawnień dla niezalogowanych i sam odczyt dla zalogowanych. Rejestracja jest wyłączona, hasło ma co najmniej 12 znaków, adresy aplikacji są wpisane. Security Advisor pokazuje 0 błędów i 0 ostrzeżeń. Kont jeszcze nie ma.
 - **Projekt Claude.** Dokumenty w projekcie mają te same zmiany. Plik `docs/zalacznik-erp-api.md` nadal w nim jest.
 
 ## 7. Wcześniejsze ustalenia
 
 - Drugim składnikiem logowania jest aplikacja uwierzytelniająca.
 - Konta zakłada administrator PartPark. Klient widzi produkty tylko wskazanych producentów.
-- Dane są przechowywane w Unii Europejskiej.
+- Dane są przechowywane w Unii Europejskiej. Projekt Supabase aplikacji MVP działa we Frankfurcie.
 - `DESIGN.md` jest udostępniany na licencji CC BY 4.0.
 - Repozytorium `Ynteres/PartPark` jest publiczne, a dokumenty trafiły do niego bez zmiany imion i nazwiska.
