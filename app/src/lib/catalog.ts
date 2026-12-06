@@ -1,8 +1,8 @@
 import { supabase } from './supabase'
 
-/** Bryła, z której składa się element modelu. Wymiary w metrach. */
+/** Bryła, z której składa się element modelu. Wymiary w metrach. „tor” to pierścień, np. opona. */
 export type Primitive = {
-  t: 'box' | 'cyl' | 'sph'
+  t: 'box' | 'cyl' | 'sph' | 'tor'
   a: number[]
   c: string
   p: [number, number, number]
