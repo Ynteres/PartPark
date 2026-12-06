@@ -185,7 +185,8 @@ label {
   margin-top: 6px;
 }
 
-input {
+input,
+select {
   width: 100%;
   font: inherit;
   color: var(--ink);
@@ -195,7 +196,8 @@ input {
   padding: 10px 12px;
 }
 
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
 }
@@ -380,7 +382,7 @@ input:focus-visible {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
   margin: 6px 0 0;
 }
@@ -403,9 +405,119 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 520px) {
-  .tiles {
-    grid-template-columns: 1fr;
+/* ---------- Panel administratora: konta i role ---------- */
+
+.accounts {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accounts li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: end;
+}
+
+.acc-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  align-self: center;
+}
+
+.acc-id b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acc-id .tag {
+  align-self: flex-start;
+}
+
+/* Zielona pigułka: konto ma rolę. Szara: czeka na rolę. */
+.tag.ok {
+  background: var(--leaf-soft);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field label {
+  margin-top: 0;
+}
+
+.acc-role {
+  grid-column: 2;
+}
+
+.acc-prod {
+  grid-column: 3;
+}
+
+.acc-save {
+  grid-column: 4;
+  /* Ta sama wysokość co pole obok. */
+  padding-block: 10px;
+}
+
+.acc-note {
+  grid-column: 2 / -1;
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.acc-msg {
+  grid-column: 1 / -1;
+}
+
+.acc-ok {
+  color: var(--leaf);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+/* Telefon: wiersz-karta. Konto nad polami, „Zapisz” pod nimi. */
+@media (max-width: 700px) {
+  .accounts li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .acc-id,
+  .acc-note {
+    grid-column: 1 / -1;
+  }
+
+  .acc-role {
+    grid-column: 1;
+  }
+
+  .acc-prod {
+    grid-column: 2;
+  }
+
+  .acc-save {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 }
 

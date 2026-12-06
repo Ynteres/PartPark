@@ -53,6 +53,24 @@ export function Contact() {
   )
 }
 
+export type ProductRow = { id: string; code: string; name: string; producers: { name: string } | null }
+
+/** Lista produktów na ekranach producenta i administratora. */
+export function ProductList({ products, empty }: { products: ProductRow[]; empty: string }) {
+  if (!products.length) return <p className="empty">{empty}</p>
+  return (
+    <ul className="products">
+      {products.map((p) => (
+        <li key={p.id}>
+          <b>{p.name}</b>
+          <span>{p.producers?.name}</span>
+          <code>{p.code}</code>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Układ ekranów przed zalogowaniem: jedna karta na środku, bez paska kroków i paska akcji. */
 export function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
