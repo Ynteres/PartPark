@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { supabase } from '../lib/supabase'
-import { Alert, Brand, ProductList } from '../ui'
-import type { ProductRow } from '../ui'
+import { Alert, Brand } from '../ui'
 import { Admin } from './Admin'
 import { Client } from './Client'
+import { Studio } from './Studio'
 
 type Role = 'klient' | 'producent' | 'administrator'
-type Data = { role: Role | null; products: ProductRow[] }
+type Data = { role: Role | null }
 
 const ROLE_LABEL: Record<Role, string> = {
   klient: 'Klient',
@@ -20,12 +20,8 @@ async function load(userId: string): Promise<Data> {
   const profile = await supabase.from('profiles').select('role').eq('user_id', userId).maybeSingle()
   if (profile.error) throw profile.error
   const role = (profile.data?.role as Role | undefined) ?? null
-  // Klient (Client.tsx) i administrator (Admin.tsx) mają własne ekrany, które same pobierają dane.
-  if (role !== 'producent') return { role, products: [] }
-
-  const products = await supabase.from('products').select('id, code, name, producers(name)').order('name')
-  if (products.error) throw products.error
-  return { role, products: products.data as unknown as ProductRow[] }
+  // Klient (Client.tsx), producent (Studio.tsx) i administrator (Admin.tsx) mają własne ekrany, które same pobierają dane.
+  return { role }
 }
 
 /** Pierwszy ekran po zalogowaniu. O jego treści decyduje rola konta zapisana w bazie. */
@@ -45,7 +41,6 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
   }, [userId])
 
   const role = data?.role ?? null
-  const producer = role === 'producent' ? data?.products[0]?.producers?.name : null
 
   const header = (
     <header className="hdr">
@@ -60,11 +55,11 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
     </header>
   )
 
-  if (role === 'klient') {
+  if (role === 'klient' || role === 'producent') {
     return (
       <div className="app fit">
         {header}
-        <Client />
+        {role === 'klient' ? <Client /> : <Studio />}
       </div>
     )
   }
@@ -79,13 +74,6 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
           <section>
             <h1>Konto bez nadanej roli</h1>
             <p>To konto nie ma jeszcze roli w PartPark. Napisz do administratora PartPark.</p>
-          </section>
-        )}
-        {data && role === 'producent' && (
-          <section>
-            <h1>sBoM Studio · Repozytorium</h1>
-            <p className="lead">{producer ? `Produkty producenta: ${producer}.` : 'Produkty Twojego producenta.'}</p>
-            <ProductList products={data.products} empty="Twój producent nie ma jeszcze żadnego produktu." />
           </section>
         )}
         {data && role === 'administrator' && <Admin userId={userId} />}
