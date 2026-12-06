@@ -2,13 +2,16 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { datePl, zl } from '../lib/catalog'
 import type { Selection } from '../lib/catalog'
-import { addServiceItem, blockers, clean, describe, effective, loadRepository, loadWorkspace, publish, saveDraft, viewModel } from '../lib/studio'
+import { parsePrice } from '../lib/prices'
+import { addServiceItem, blockers, clean, deleteDraftModel, describe, effective, loadRepository, loadWorkspace, publish, saveDraft, viewModel } from '../lib/studio'
 import type { Change, Element, KitDraft, RepoRow, ServiceItem, StudioProduct, Workspace } from '../lib/studio'
 import { Alert } from '../ui'
+import { ImportStep } from './ImportStep'
+import { Prices } from './Prices'
 
 const Viewer = lazy(() => import('../viewer/Viewer'))
 
-type Step = 'repo' | 'review' | 'publish'
+type Step = 'repo' | 'review' | 'publish' | 'prices'
 type Pane = 'model' | 'list'
 const STEPS = [
   { id: 'repo', label: 'Repozytorium' },
@@ -18,12 +21,6 @@ const STEPS = [
 ] as const
 
 const version = (p: StudioProduct) => (p.sbomVersion && p.sbomDate ? `sBoM v${p.sbomVersion} · ${datePl(p.sbomDate)}` : 'szkic')
-const parsePrice = (text: string): number | null | undefined => {
-  const t = text.trim().replace(/\s/g, '').replace(',', '.')
-  if (!t) return null
-  const n = Number(t)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined
-}
 const BAD_PRICE = 'Cena musi być liczbą, np. 129,50.'
 
 /** Pola jednego elementu i jego komplet. Zmiany trafiają do wersji roboczej, nie do katalogu klientów. */
@@ -227,7 +224,7 @@ function Editor({
   )
 }
 
-/** sBoM Studio właściciela produktu: Repozytorium → Przegląd → Publikacja. Cennik dojdzie w następnym etapie. */
+/** sBoM Studio właściciela produktu: Repozytorium → Przegląd → Publikacja → Cennik. */
 export function Studio() {
   const [rows, setRows] = useState<RepoRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -239,6 +236,7 @@ export function Studio() {
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [busy, setBusy] = useState(false)
   const [published, setPublished] = useState<number | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
   const dirty = useRef(false)
 
   useEffect(() => {
@@ -287,6 +285,30 @@ export function Studio() {
       setStep('review')
     } catch {
       setError(MSG.dataFailed)
+    }
+  }
+
+  // Po imporcie: odśwież repozytorium i otwórz nowy szkic w przeglądzie.
+  async function imported(productId: string) {
+    try {
+      const repo = await loadRepository()
+      setRows(repo)
+      const row = repo.find((r) => r.product.id === productId)
+      if (row) await open(row.product)
+    } catch {
+      setError(MSG.dataFailed)
+    }
+  }
+
+  async function removeDraft(productId: string) {
+    setError(null)
+    try {
+      await deleteDraftModel(productId)
+      if (ws?.product.id === productId) setWs(null)
+      setRemoving(null)
+      setRows(await loadRepository())
+    } catch {
+      setError('Nie udało się usunąć szkicu. Odśwież stronę i spróbuj ponownie.')
     }
   }
 
@@ -339,18 +361,10 @@ export function Studio() {
       <nav className="stepper" aria-label="Etapy pracy">
         <ol>
           {STEPS.map((s, i) => {
-            const built = s.id !== 'prices'
-            const enabled = s.id === 'repo' || (built && ws !== null)
+            const enabled = s.id === 'repo' || s.id === 'prices' || ws !== null
             return (
               <li key={s.id}>
-                <button
-                  type="button"
-                  className="st"
-                  aria-current={s.id === step ? 'step' : undefined}
-                  disabled={!enabled}
-                  title={built ? undefined : 'Ten etap dojdzie w następnej wersji aplikacji'}
-                  onClick={() => built && setStep(s.id as Step)}
-                >
+                <button type="button" className="st" aria-current={s.id === step ? 'step' : undefined} disabled={!enabled} onClick={() => setStep(s.id)}>
                   <span className="st-n">{i + 1}</span>
                   <span className="st-l">{s.label}</span>
                 </button>
@@ -362,7 +376,7 @@ export function Studio() {
           <b>
             Krok {current + 1} z {STEPS.length} · {STEPS[current].label}
           </b>
-          {step !== 'repo' && ws ? ` · ${ws.product.name}` : ''}
+          {(step === 'review' || step === 'publish') && ws ? ` · ${ws.product.name}` : ''}
         </p>
         <p className="st-count" aria-live="polite">
           Zmiany robocze: <b>{changed.length}</b>
@@ -399,14 +413,36 @@ export function Studio() {
                       <button type="button" className="secondary sm" onClick={() => (mine ? setStep('review') : open(r.product))}>
                         Otwórz
                       </button>
+                      {state === 'szkic' && (
+                        <div className="repo-del">
+                          {removing === r.product.id ? (
+                            <>
+                              Usunąć szkic razem z elementami?{' '}
+                              <button type="button" className="link danger" onClick={() => removeDraft(r.product.id)}>
+                                Tak, usuń
+                              </button>{' '}
+                              <button type="button" className="link" onClick={() => setRemoving(null)}>
+                                Zostaw
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" className="link danger" onClick={() => setRemoving(r.product.id)}>
+                              Usuń szkic
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </li>
                   )
                 })}
               </ul>
             )}
           </section>
+          {rows && <ImportStep onDone={imported} />}
         </main>
       )}
+
+      {step === 'prices' && <Prices onBack={() => setStep('repo')} />}
 
       {step === 'review' && ws && model && (
         <main className="config" data-pane={pane}>
@@ -537,6 +573,7 @@ export function Studio() {
         </main>
       )}
 
+      {step !== 'prices' && (
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'repo' ? (
           <span />
@@ -565,6 +602,7 @@ export function Studio() {
           </button>
         )}
       </footer>
+      )}
     </>
   )
 }
