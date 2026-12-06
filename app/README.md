@@ -1,25 +1,27 @@
 # Aplikacja PartPark (MVP)
 
-Zbudowane są dwa kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról oraz początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi. Następne są ekrany „Zapytanie” i „Potwierdzenie”, a po nich sBoM Studio.
+Zbudowane są trzy kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, oraz panel administratora „Konta i role”. Następne są ekrany „Zapytanie” i „Potwierdzenie”, a po nich sBoM Studio.
 
 | Rola | Co widzi po zalogowaniu |
 |---|---|
-| Klient | Katalog: tylko produkty, do których administrator PartPark nadał mu dostęp. Karta produktu otwiera model serwisowy, na którym klient zaznacza części |
-| Producent (właściciel produktu) | sBoM Studio · Repozytorium: produkty swojego producenta |
-| Administrator platformy | Stan platformy: liczba kont według ról i wszystkie produkty, bez edycji |
+| Klient | Katalog: wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. Karta produktu otwiera model serwisowy, na którym klient zaznacza części |
+| Producent (właściciel produktu) | sBoM Studio · Repozytorium: tylko produkty swojego producenta. Produktów, części, cen i kont innych producentów nie widzi |
+| Administrator platformy | Administracja platformy: lista kont z nadawaniem ról Klient i Producent, liczba kont według ról i wszystkie produkty |
+| Konto bez roli | Informację „Konto bez nadanej roli” i żadnych danych |
 
-Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd [DESIGN.md](../DESIGN.md).
+Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd [DESIGN.md](../DESIGN.md), sekcje 6.14 i 6.15.
 
-**Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy wskazane mu produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
+**Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy opublikowane produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
 
-Ścieżka klienta „Produkt → Części” jest od 2026-12-06 w repozytorium i w bazie, ale **nie ma jej jeszcze na wdrożonej stronie**. Vercel wstrzymał wdrożenia na 24 godziny: plan darmowy pozwala na 100 wdrożeń dziennie, a każdy commit wdraża pięć projektów podłączonych do repozytorium. Strona pokazuje do tego czasu poprzednią wersję: logowanie i katalog bez modelu.
+Ścieżka klienta „Produkt → Części” i panel „Konta i role” są od 2026-12-06 w repozytorium i w bazie, ale **nie ma ich jeszcze na wdrożonej stronie**. Vercel wstrzymał wdrożenia na 24 godziny: plan darmowy pozwala na 100 wdrożeń dziennie, a każdy commit wdrażał pięć projektów podłączonych do repozytorium (od 2026-12-06 dwa). Strona pokazuje do tego czasu poprzednią wersję: logowanie, katalog bez modelu i ekran administratora bez listy kont.
 
 ## Jak to jest zabezpieczone
 
 - **Hasło i kod.** Logowanie e-mailem i hasłem, potem kod z aplikacji uwierzytelniającej (TOTP). Przy pierwszym logowaniu konto musi dodać aplikację uwierzytelniającą.
-- **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt.
-- **Rola jest w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. Klient widzi produkty z tabeli `client_product_access`, producent produkty swojego producenta, administrator wszystko.
-- **Nie ma rejestracji ani samodzielnego resetu hasła.** Konta zakłada administrator PartPark zaproszeniem. Nowy użytkownik dostaje jednorazowy link i sam ustawia hasło (co najmniej 12 znaków). Hasło nigdy nie idzie pocztą.
+- **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt, z jednym wyjątkiem: administrator może zmienić rolę i producenta w profilu innego konta.
+- **Rola jest w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
+- **Role nadaje administrator, a granic pilnuje baza.** Reguła dostępu pozwala administratorowi z drugim składnikiem ustawić innemu kontu rolę Klient, Producent albo brak roli. Nie pozwala nadać ani zdjąć roli administratora, zmienić własnego konta ani zmienić w profilu czegokolwiek poza rolą i producentem. Baza zapisuje, kto i kiedy ostatnio zmienił rolę.
+- **Nie ma rejestracji ani samodzielnego resetu hasła.** Konta zakłada administrator PartPark zaproszeniem w panelu Supabase. Każde nowe konto dostaje od razu profil bez roli. Nowy użytkownik dostaje jednorazowy link i sam ustawia hasło (co najmniej 12 znaków). Hasło nigdy nie idzie pocztą.
 - **Ekran nie zdradza, czy konto istnieje.** Zły e-mail i złe hasło dają ten sam komunikat.
 - **Sesja żyje w jednej karcie** (`sessionStorage`) i znika po jej zamknięciu. Po 30 minutach bezczynności aplikacja wylogowuje.
 - **Nagłówki z `vercel.json`:** Content-Security-Policy bez skryptów i stylów spoza własnej domeny, HSTS, zakaz osadzania w ramce, brak nagłówka Referer.
@@ -31,7 +33,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 |---|---|
 | `src/lib/supabase.ts` | Klient Supabase i odczyt linku z e-maila |
 | `src/lib/auth.ts` | Kolejność ekranów, komunikaty, potwierdzenie kodu, wylogowanie |
-| `src/screens/` | Ekrany: logowanie, kod, pierwsze logowanie z kodem QR, ustawienie hasła, ekran roli, ścieżka klienta (`Client.tsx`) |
+| `src/screens/` | Ekrany: logowanie, kod, pierwsze logowanie z kodem QR, ustawienie hasła, ekran roli, ścieżka klienta (`Client.tsx`), panel administratora (`Admin.tsx`) |
 | `src/lib/catalog.ts` | Katalog i model z bazy, pozycje kompletu, sumy poglądowe |
 | `src/viewer/` | Model serwisowy 3D (three.js): obrót, rozsunięcie, wskazywanie części. Przeglądarka pobiera tę część aplikacji dopiero po otwarciu produktu |
 | `vercel.json` | Nagłówki bezpieczeństwa |
@@ -55,19 +57,19 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 17 testów reguł dostępu
-npm run test:e2e   # 11 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
+npm run test:rls   # 23 testy reguł dostępu
+npm run test:e2e   # 13 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
 
-- `test:rls` ładuje prawdziwą migrację do bazy testowej (PGlite, Postgres w WebAssembly) i sprawdza, co widzi każda rola z drugim składnikiem i bez niego.
+- `test:rls` ładuje prawdziwe migracje do bazy testowej (PGlite, Postgres w WebAssembly) i sprawdza, co widzi każda rola z drugim składnikiem i bez niego. Osobne testy pytają jako jeden producent o dane drugiego po identyfikatorach oraz próbują zmienić rolę z każdego konta: udaje się to tylko administratorowi i tylko w dozwolonym zakresie.
 - `test:e2e` buduje aplikację, podaje ją z nagłówkami z `vercel.json` i przechodzi ekrany w Chromium. Supabase zastępuje atrapa odpowiedzi HTTP, więc ten zestaw nie sprawdza prawdziwego serwera logowania.
 - Przed pierwszym uruchomieniem `test:e2e`: `npx playwright install chromium`.
 - Gdy pobranie Chromium się nie uda, np. sieć blokuje `cdn.playwright.dev`, testy mogą użyć przeglądarki z systemu. W PowerShell: `$env:PW_CHANNEL = "msedge"; npm run test:e2e` (albo `"chrome"`).
 
 ## Uruchomienie na Supabase i Vercel
 
-Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć środowisko. Krok 3, pierwsze konta, jest przed nami.
+Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć środowisko. Krok 3 opisuje zakładanie kont; dwa pierwsze już działają.
 
 ### Co jest uruchomione
 
@@ -76,7 +78,7 @@ Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć śr
 | Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
 | Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
 | Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
-| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 7 tabel z RLS, 22 reguły dostępu, brak uprawnień dla niezalogowanych, sam odczyt dla zalogowanych. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema wskazanymi produktami |
+| Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 7 tabel z RLS, 23 reguły dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
 
 W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-flame` w regionie `us-east-1` (USA), podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta.
 
@@ -105,37 +107,36 @@ Dwa ustawienia zostały na wartościach domyślnych, bo nie sprawdziłem ich wp�
 3. Zmienne trafiają do aplikacji przy budowaniu. Po każdej zmianie zmiennej potrzebne jest nowe wdrożenie.
 4. Po wdrożeniu wróć do kroku 1.5 i wpisz adres aplikacji.
 
-### 3. Pierwsze konta
+### 3. Konta i role
 
-Konto powstaje w dwóch ruchach: zaproszenie w Authentication → Users, potem wiersz w tabeli `profiles`. Bez wiersza w `profiles` konto loguje się, ale widzi tylko informację „Konto bez nadanej roli”.
+Konto powstaje w dwóch ruchach.
+
+1. **Zaproszenie** w panelu Supabase: Authentication → Users → „Invite user”. Baza od razu zakłada kontu profil bez roli (wyzwalacz na `auth.users`). Takie konto loguje się, ale widzi tylko informację „Konto bez nadanej roli”.
+2. **Rola.** Klient albo Producent: administrator PartPark nadaje ją w aplikacji, na ekranie „Administracja platformy”, w części „Konta i role”. Przy roli Producent wybiera producenta z listy.
+
+Rolę administratora platformy nadaje się tylko zapytaniem w SQL Editor, bo aplikacja celowo tego nie umożliwia. Tak samo dodaje się na razie nowego producenta:
 
 ```sql
 -- administrator platformy
-insert into public.profiles (user_id, role)
-select id, 'administrator' from auth.users where email = 'ADRES';
+update public.profiles set role = 'administrator'
+where user_id = (select id from auth.users where email = 'ADRES');
 
--- producent (właściciel produktu) dla Producenta D
-insert into public.profiles (user_id, role, producer_id)
-select u.id, 'producent', p.id
-from auth.users u, public.producers p
-where u.email = 'ADRES' and p.name = 'Producent D';
-
--- klient z dostępem do jednego produktu
-insert into public.profiles (user_id, role)
-select id, 'klient' from auth.users where email = 'ADRES';
-
-insert into public.client_product_access (client_id, product_id)
-select u.id, pr.id
-from auth.users u, public.products pr
-where u.email = 'ADRES' and pr.code = 'HT-50-160';
+-- nowy producent na liście wyboru w panelu
+insert into public.producers (name) values ('NAZWA');
 ```
+
+### Panel administratora: co jest, a czego jeszcze nie ma
+
+- **Jest:** lista kont z adresem e-mail i obecną rolą, nadanie roli Klient albo Producent (z wyborem producenta), zdjęcie roli, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania.
+- **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
+- **Zostało w bazie:** tabela `client_product_access` z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła z niej nie korzysta.
 
 ### Ścieżka klienta: co jest, a czego jeszcze nie ma
 
 - **Jest:** katalog z wersją i datą sBoM, model do obracania i rozsuwania, zaznaczanie części na modelu i na liście, komplet z oznaczeniem „wymagane” albo „zalecane”, ceny z dopiskiem „ok.”, suma szacunkowa netto, zakładki „Model”, „Lista części” i „Zaznaczone” na wąskim oknie.
 - **Nie ma:** ekranów „Zapytanie” i „Potwierdzenie”, więc przycisk „Dalej: zapytanie” jest nieaktywny. Wysyłka e-mailem dojdzie osobno.
 - **Inaczej niż w prototypie:** część schowaną w środku modelu, np. wirnik pompy, widać dopiero po kliknięciu „Rozsuń części”. Aplikacja nie rozsuwa modelu sama.
-- **Zabezpieczenie danych:** części, komplety, ceny i kształty modeli są w bazie, a nie w kodzie strony. Klient pobiera je tylko dla produktów, które mu wskazano i które mają opublikowaną wersję sBoM. Sprawdzone na prawdziwej bazie 2026-12-06: klient po podaniu kodu widzi swoje dane, a z samym hasłem, bez kodu, nie dostaje żadnego wiersza.
+- **Zabezpieczenie danych:** części, komplety, ceny i kształty modeli są w bazie, a nie w kodzie strony. Klient pobiera je tylko dla produktów z opublikowaną wersją sBoM, a producent tylko dla swoich. Sprawdzone na prawdziwej bazie 2026-12-06: klient po podaniu kodu widzi swoje dane, a z samym hasłem, bez kodu, nie dostaje żadnego wiersza.
 
 ### Ograniczenia planu darmowego Supabase
 
