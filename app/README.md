@@ -10,7 +10,7 @@ Pierwszy krok aplikacji MVP: logowanie z drugim składnikiem dla trzech ról. Ko
 
 Zakres opisuje [SPEC.md](../SPEC.md) (M1, M2, M12, US1, US11), a wygląd [DESIGN.md](../DESIGN.md), sekcja 6.14.
 
-**Stan na 2026-12-05:** kod i baza są gotowe i sprawdzone testami. Aplikacja nie jest jeszcze połączona z projektem Supabase ani wdrożona.
+**Stan na 2026-12-06:** aplikacja jest wdrożona pod adresem https://partpark-app.vercel.app, a baza z regułami dostępu działa w projekcie Supabase `partpark` we Frankfurcie. Do pierwszego logowania brakuje dwóch rzeczy po stronie właściciela PartPark: klucza publicznego w zmiennych Vercel (do tego czasu strona pokazuje komunikat „Aplikacja nie jest skonfigurowana”) i pierwszych kont. Prawdziwe logowanie nie było jeszcze sprawdzone.
 
 ## Jak to jest zabezpieczone
 
@@ -63,24 +63,43 @@ npm test           # oba zestawy
 
 ## Uruchomienie na Supabase i Vercel
 
-Tych kroków nikt jeszcze nie wykonał. Nazwy pozycji w panelu Supabase podaję za dokumentacją z 2026-12-05; nazwy przycisku zaproszenia nie znalazłem w dokumentacji, więc może się różnić.
+Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć środowisko. Krok 3, pierwsze konta, jest przed nami.
+
+### Co jest uruchomione
+
+| | |
+|---|---|
+| Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
+| Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
+| Zmienne w Vercel | `VITE_SUPABASE_URL` jest ustawiona. `VITE_SUPABASE_PUBLISHABLE_KEY` wpisuje właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
+| Sprawdzone 2026-12-06 | Budowanie na Vercel, nagłówki bezpieczeństwa w odpowiedzi serwera, w bazie: 4 tabele z RLS, 14 reguł dostępu, brak uprawnień dla niezalogowanych, sam odczyt dla zalogowanych |
+
+W organizacji PartPark jest też starszy, pusty projekt Supabase `supabase-aqua-flame` w regionie `us-east-1` (USA), podłączony do projektu Vercel `my-part-park-demo`. Aplikacja z niego nie korzysta.
 
 ### 1. Projekt Supabase
 
-1. Utwórz projekt w regionie Unii Europejskiej. Hasło bazy zapisz w menedżerze haseł.
-2. W SQL Editor wykonaj plik `supabase/migrations/20261205125224_logowanie_role_dostep.sql`, a potem `supabase/seed.sql`.
-3. Authentication → Sign In / Providers:
-   - wyłącz „Allow new users to sign up”;
-   - w dostawcy Email włącz potwierdzanie adresu, ustaw minimalną długość hasła 12 i włącz „Require reauthentication when changing password”;
-   - nie włączaj „Require current password when changing password”, bo zaproszony użytkownik nie ma jeszcze hasła.
-4. Authentication → URL Configuration: w „Site URL” wpisz adres aplikacji na Vercel, a w „Redirect URLs” ten sam adres oraz `http://localhost:5173/**` do pracy lokalnej.
-5. TOTP jest włączone domyślnie. Niczego nie zmieniaj w ustawieniach MFA.
+1. Utwórz projekt i wskaż **konkretny region w Unii Europejskiej**, np. „Central EU (Frankfurt)”. Ogólny region „Europe” umieścił pierwszy projekt w Londynie, czyli poza UE, i trzeba go było usunąć. Hasło bazy zapisz w menedżerze haseł.
+2. W tym samym formularzu, w części „Data access”: zostaw „Enable Data API”, wyłącz „Grant API access to new tables automatically” i włącz „Enable RLS on new tables automatically”. Uprawnienia do tabel nadają wtedy wyłącznie migracje.
+3. W SQL Editor wykonaj po kolei pliki z `supabase/migrations/`, a potem `supabase/seed.sql`.
+4. Authentication → Sign In / Providers:
+   - wyłącz „Allow new users to sign up”, zostaw włączone „Confirm email”;
+   - w dostawcy Email ustaw „Minimum password length” na 12 i włącz „Secure password change”;
+   - nie włączaj „Require current password when updating”, bo zaproszony użytkownik nie ma jeszcze hasła.
+5. Authentication → URL Configuration: w „Site URL” wpisz adres aplikacji na Vercel, a w „Redirect URLs” ten sam adres z końcówką `/**` oraz `http://localhost:5173/**` do pracy lokalnej.
+6. TOTP jest włączone domyślnie. Niczego nie zmieniaj w ustawieniach MFA.
+7. Na koniec otwórz Advisors → Security Advisor. Po obu migracjach pokazuje 0 błędów i 0 ostrzeżeń.
+
+Dwa ustawienia zostały na wartościach domyślnych, bo nie sprawdziłem ich wpływu na zaproszenia:
+
+- „Enable magic links and email OTP” (włączone). Aplikacja nie pokazuje logowania linkiem, ale serwer Supabase je przyjmuje. Taki link nie omija kodu z aplikacji uwierzytelniającej: bez niego baza nie zwraca żadnego wiersza.
+- „Limit duration of AAL1 sessions” w ustawieniach MFA. Kończy sesję, jeśli użytkownik nie poda kodu w ciągu 15 minut od logowania.
 
 ### 2. Projekt Vercel
 
-1. Nowy projekt z repozytorium `Ynteres/PartPark`, Root Directory: `app`. Vercel sam rozpozna Vite.
-2. Zmienne środowiskowe: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (klucz publiczny z Project Settings → API Keys) i `VITE_ADMIN_CONTACT_EMAIL`.
-3. Po wdrożeniu wróć do kroku 1.4 i wpisz adres aplikacji.
+1. Nowy projekt z repozytorium `Ynteres/PartPark`, Root Directory: `app`, Framework Preset: Vite.
+2. Zmienne środowiskowe: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (klucz „Publishable key” z Project Settings → API Keys, nigdy klucz z sekcji „Secret keys”) i, gdy będzie adres kontaktowy, `VITE_ADMIN_CONTACT_EMAIL`.
+3. Zmienne trafiają do aplikacji przy budowaniu. Po każdej zmianie zmiennej potrzebne jest nowe wdrożenie.
+4. Po wdrożeniu wróć do kroku 1.5 i wpisz adres aplikacji.
 
 ### 3. Pierwsze konta
 
@@ -116,4 +135,6 @@ Sprawdzone w dokumentacji Supabase 2026-12-05:
 - Skaner poczty, który otwiera linki, może zużyć jednorazowy link, zanim kliknie go użytkownik. Po podłączeniu własnego SMTP zmień szablon zaproszenia na `{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=invite`: aplikacja potwierdza taki link dopiero po kliknięciu przycisku „Kontynuuj”.
 - Ochrona przed hasłami z wycieków oraz limit czasu sesji i bezczynności po stronie serwera są w planie Pro. Bezczynność po 30 minutach pilnuje sama aplikacja.
 
-Do sprawdzenia przy pierwszym uruchomieniu: czy zaproszenie działa przy wyłączonej rejestracji. Dokumentacja tego nie rozstrzyga.
+Do sprawdzenia przy pierwszym koncie: czy zaproszenie działa przy wyłączonej rejestracji. Dokumentacja tego nie rozstrzyga.
+
+Gdy dojdą funkcje po stronie serwera (wysyłka zapytania), migracja musi nadać uprawnienia do tabel także roli `service_role`. Przy wyłączonym „Grant API access to new tables automatically” ta rola nie dostaje ich sama.
