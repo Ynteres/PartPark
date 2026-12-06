@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "npm run test:rls && npm run test:e2e",
-    "test:rls": "node --test tests/rls.test.mjs tests/seed-rowery.test.mjs tests/studio.test.mjs",
+    "test:rls": "node --test tests/rls.test.mjs tests/seed-rowery.test.mjs tests/studio.test.mjs tests/cennik-import.test.mjs",
     "test:e2e": "node tests/e2e.mjs"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
     "@fontsource/figtree": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@supabase/supabase-js": "2.120.0",
+    "occt-import-js": "0.0.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "0.187.0"

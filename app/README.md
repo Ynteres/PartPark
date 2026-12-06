@@ -1,11 +1,11 @@
 # Aplikacja PartPark (MVP)
 
-Zbudowane są cztery kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, panel administratora „Konta i role” oraz sBoM Studio producenta: Repozytorium, Przegląd i Publikacja. Następne są ekrany klienta „Zapytanie” i „Potwierdzenie”, a w sBoM Studio „Cennik” i import pliku STEP.
+Zbudowane są cztery kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, panel administratora „Konta i role” oraz sBoM Studio producenta: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik. Następne są ekrany klienta „Zapytanie” i „Potwierdzenie”.
 
 | Rola | Co widzi po zalogowaniu |
 |---|---|
 | Klient | Katalog: wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. Karta produktu otwiera model serwisowy, na którym klient zaznacza części |
-| Producent (właściciel produktu) | sBoM Studio: repozytorium swoich modeli, przegląd części (nazwa, indeks, cena poglądowa, komplet, zatwierdzenie jako część zamienna) i publikacja wersji sBoM. Produktów, części, cen i kont innych producentów nie widzi i nie zmieni |
+| Producent (właściciel produktu) | sBoM Studio: repozytorium swoich modeli, przegląd części (nazwa, indeks, cena poglądowa, komplet, zatwierdzenie jako część zamienna) i publikacja wersji sBoM, nowy produkt z pliku STEP oraz cennik z importem CSV, trendem i historią cen. Produktów, części, cen i kont innych producentów nie widzi i nie zmieni |
 | Administrator platformy | Administracja platformy: lista kont z nadawaniem ról Klient i Producent, liczba kont według ról i wszystkie produkty |
 | Konto bez roli | Informację „Konto bez nadanej roli” i żadnych danych |
 
@@ -13,19 +13,23 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 
 **Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy opublikowane produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
 
+**Zmiana 2026-12-07:** w bazie są dwa konta: administrator platformy i nowe konto bez roli. Konta klienta, które przeszło tę ścieżkę, już w bazie nie ma. Po migracjach sBoM Studio, cennika i importu baza ma 11 tabel z RLS i 32 reguły dostępu; niezalogowany nie ma żadnych praw, a zalogowany ma prawo zapisu na poziomie tabeli tylko do wersji roboczych (`sbom_drafts`).
+
 Ścieżka klienta „Produkt → Części” i panel „Konta i role” są od 2026-12-06 w repozytorium i w bazie, ale **nie ma ich jeszcze na wdrożonej stronie**. Vercel wstrzymał wdrożenia na 24 godziny: plan darmowy pozwala na 100 wdrożeń dziennie, a każdy commit wdrażał pięć projektów podłączonych do repozytorium (od 2026-12-06 dwa). Strona pokazuje do tego czasu poprzednią wersję: logowanie, katalog bez modelu i ekran administratora bez listy kont.
 
 ## Jak to jest zabezpieczone
 
 - **Hasło i kod.** Logowanie e-mailem i hasłem, potem kod z aplikacji uwierzytelniającej (TOTP). Przy pierwszym logowaniu konto musi dodać aplikację uwierzytelniającą.
 - **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt, z trzema wyjątkami: administrator może zmienić rolę i producenta w profilu innego konta, a producent może zapisać wersję roboczą sBoM swojego produktu i dopisać indeks serwisowy swojego producenta.
-- **Do katalogu klientów prowadzi jedna droga: publikacja.** Aplikacja nie ma prawa zapisu do części, kompletów ani produktów. Zmiany producenta leżą w wersji roboczej, której klient nie widzi. Funkcja `publish_sbom` przenosi je do katalogu, podnosi numer wersji i sama sprawdza, czy wywołuje ją producent tego produktu z drugim składnikiem. Część zamienna bez indeksu albo bez ceny zatrzymuje publikację w bazie, nie tylko na ekranie.
+- **Do katalogu klientów prowadzi jedna droga: publikacja.** Aplikacja nie ma prawa zapisu do części, kompletów, produktów ani cenników. Zmiany producenta leżą w wersji roboczej, której klient nie widzi. Funkcja `publish_sbom` przenosi je do katalogu, podnosi numer wersji i sama sprawdza, czy wywołuje ją producent tego produktu z drugim składnikiem. Część zamienna bez indeksu albo bez ceny zatrzymuje publikację w bazie, nie tylko na ekranie.
+- **Ceny i nowe produkty też zmieniają tylko funkcje bazy.** `publish_prices` przyjmuje ceny wyłącznie dla indeksów producenta zalogowanego konta, zapisuje wersję cennika i każdą zmianę ceny. `import_model` zakłada produkt jako szkic bez wersji sBoM, którego klient nie widzi; `import_parts` dopisuje elementy tylko do własnego szkicu i pilnuje limitów (500 elementów, wielkość siatki); `delete_draft_model` usuwa tylko własny szkic, nigdy opublikowany produkt. Każda z tych funkcji sama sprawdza producenta i drugi składnik.
+- **Plik STEP nie opuszcza komputera producenta.** Na model zamienia go przeglądarka (Open CASCADE w WebAssembly, biblioteka `occt-import-js`). Do bazy trafiają siatki i nazwy elementów. Biblioteka i Open CASCADE mają licencję LGPL-2.1; zbudowana aplikacja podaje teksty obu licencji pod adresem `/licenses/`.
 - **Rola jest w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
 - **Role nadaje administrator, a granic pilnuje baza.** Reguła dostępu pozwala administratorowi z drugim składnikiem ustawić innemu kontu rolę Klient, Producent albo brak roli. Nie pozwala nadać ani zdjąć roli administratora, zmienić własnego konta ani zmienić w profilu czegokolwiek poza rolą i producentem. Baza zapisuje, kto i kiedy ostatnio zmienił rolę.
 - **Nie ma rejestracji ani samodzielnego resetu hasła.** Konta zakłada administrator PartPark zaproszeniem w panelu Supabase. Każde nowe konto dostaje od razu profil bez roli. Nowy użytkownik dostaje jednorazowy link i sam ustawia hasło (co najmniej 12 znaków). Hasło nigdy nie idzie pocztą.
 - **Ekran nie zdradza, czy konto istnieje.** Zły e-mail i złe hasło dają ten sam komunikat.
 - **Sesja żyje w jednej karcie** (`sessionStorage`) i znika po jej zamknięciu. Po 30 minutach bezczynności aplikacja wylogowuje.
-- **Nagłówki z `vercel.json`:** Content-Security-Policy bez skryptów i stylów spoza własnej domeny, HSTS, zakaz osadzania w ramce, brak nagłówka Referer.
+- **Nagłówki z `vercel.json`:** Content-Security-Policy bez skryptów i stylów spoza własnej domeny, HSTS, zakaz osadzania w ramce, brak nagłówka Referer. `script-src` ma `'wasm-unsafe-eval'`, bo konwerter plików STEP to WebAssembly. `'unsafe-eval'` nie ma: biblioteka konwertera składała dwie funkcje z tekstu, więc wtyczka w `vite.config.ts` podmienia te fragmenty przy budowaniu na zwykły kod. Budowanie przerywa się, gdy plik biblioteki jest inny niż sprawdzony (skrót SHA-256), czyli po zmianie wersji `occt-import-js` trzeba przejrzeć podmiany od nowa.
 - **W przeglądarce jest tylko klucz publiczny** (`sb_publishable_…`). Klucza `secret` aplikacja nie używa.
 
 ## Pliki
@@ -35,7 +39,11 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 | `src/lib/supabase.ts` | Klient Supabase i odczyt linku z e-maila |
 | `src/lib/auth.ts` | Kolejność ekranów, komunikaty, potwierdzenie kodu, wylogowanie |
 | `src/screens/` | Ekrany: logowanie, kod, pierwsze logowanie z kodem QR, ustawienie hasła, ekran roli, ścieżka klienta (`Client.tsx`), panel administratora (`Admin.tsx`), sBoM Studio (`Studio.tsx`) |
-| `src/lib/studio.ts` | sBoM Studio: repozytorium, wersja robocza, blokady publikacji, opis zmian |
+| `src/lib/studio.ts` | sBoM Studio: repozytorium, wersja robocza, blokady publikacji, opis zmian, zapis zaimportowanego modelu |
+| `src/lib/step.ts` | Zamiana pliku STEP na elementy modelu w przeglądarce: metry, oś Y do góry, siatki zapisane zwięźle, kierunki rozsunięcia |
+| `src/lib/prices.ts` | Cennik: odczyt, trend, historia, wzór i odczyt pliku CSV, publikacja |
+| `src/screens/ImportStep.tsx`, `src/screens/Prices.tsx` | Karta „Nowy model z pliku STEP” w repozytorium i ekran „Cennik” |
+| `vite.config.ts` | Budowanie; wtyczka, która usuwa z biblioteki konwertera składanie funkcji z tekstu |
 | `src/lib/catalog.ts` | Katalog i model z bazy, pozycje kompletu, sumy poglądowe |
 | `src/viewer/` | Model serwisowy 3D (three.js): obrót, rozsunięcie, wskazywanie części. Przeglądarka pobiera tę część aplikacji dopiero po otwarciu produktu |
 | `vercel.json` | Nagłówki bezpieczeństwa |
@@ -46,6 +54,8 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 | `../supabase/seed-rowery.sql` | Dane przykładowe „Rowery”: Producent E i cztery produkty (rower górski, szosowy, turystyczny, dziecięcy), razem 77 elementów modeli, 66 części zamiennych, 111 pozycji kompletów, 32 indeksy serwisowe i 66 instrukcji wymiany. Fikcyjne. Wykonuje się po `seed.sql` |
 | `tests/seed-rowery.test.mjs` | Testy danych rowerów i tabeli instrukcji |
 | `tests/studio.test.mjs` | Testy sBoM Studio w bazie: wersja robocza, publikacja, dopisywanie indeksów |
+| `tests/cennik-import.test.mjs` | Testy cennika i importu w bazie: publikacja cen, historia, odmowy, szkic, publikacja wersji 1, usunięcie szkicu |
+| `tests/fixtures/wozek-platformowy.step` | Plik STEP do testów importu: fikcyjny wózek platformowy z 8 elementów, wygenerowany programem (CadQuery) |
 | `../supabase/config.jsonc` | Ustawienia logowania dla pracy lokalnej, wzór dla projektu w chmurze |
 
 ## Praca lokalna
@@ -62,13 +72,15 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 39 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio
-npm run test:e2e   # 15 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
+npm run test:rls   # 45 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio, 6 cennika i importu
+npm run test:e2e   # 17 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
 
 - `test:rls` ładuje prawdziwe migracje do bazy testowej (PGlite, Postgres w WebAssembly) i sprawdza, co widzi każda rola z drugim składnikiem i bez niego. Osobne testy pytają jako jeden producent o dane drugiego po identyfikatorach oraz próbują zmienić rolę z każdego konta: udaje się to tylko administratorowi i tylko w dozwolonym zakresie.
 - `test:e2e` buduje aplikację, podaje ją z nagłówkami z `vercel.json` i przechodzi ekrany w Chromium. Supabase zastępuje atrapa odpowiedzi HTTP, więc ten zestaw nie sprawdza prawdziwego serwera logowania.
+- Scenariusz importu wczytuje w przeglądarce testowej prawdziwy plik STEP z `tests/fixtures/` przy nagłówkach z `vercel.json`, więc sprawdza też, że konwerter działa pod Content-Security-Policy.
+- Jeden scenariusz: zmienna `E2E_ONLY` z fragmentem nazwy, np. w PowerShell `$env:E2E_ONLY = "cennik"; npm run test:e2e`.
 - Przed pierwszym uruchomieniem `test:e2e`: `npx playwright install chromium`.
 - Gdy pobranie Chromium się nie uda, np. sieć blokuje `cdn.playwright.dev`, testy mogą użyć przeglądarki z systemu. W PowerShell: `$env:PW_CHANNEL = "msedge"; npm run test:e2e` (albo `"chrome"`).
 
@@ -140,9 +152,12 @@ insert into public.producers (name) values ('NAZWA');
 
 - **Jest (2026-12-06):** repozytorium modeli producenta z wersją i stanem (opublikowany, zmiany robocze, szkic); przegląd z modelem 3D i listą wszystkich elementów; edytor elementu: nazwa, indeks serwisowy, cena poglądowa, „Zatwierdź jako część zamienną”, „Wyłącz z części zamiennych”, komplet z elementów modelu i indeksów serwisowych, „Dodaj indeks ręcznie”; publikacja z liczbą części, listą zmian i blokadą, gdy części zamiennej brakuje indeksu albo ceny.
 - **Wersja robocza:** tabela `sbom_drafts`, jedna na produkt, zapisuje się sama chwilę po zmianie. Klient jej nie widzi.
-- **Nie ma:** dodawania nowego produktu i importu pliku STEP, ekranu „Cennik”, propozycji automatu, importu PNG, „Zobacz jako klient”. Krok „Cennik” jest na pasku nieaktywny.
-- **Inaczej niż we wzorze z `DESIGN.md` 6.12:** model nie koloruje elementów według stanu (zielony, bursztynowy), lista nie ma filtrów, a kafle publikacji pokazują części zamienne, elementy modelu i zmienione elementy.
-- **Sprawdzone:** testami w bazie testowej i w przeglądarce testowej na atrapie. **Nie sprawdzone na prawdziwej bazie kontem producenta**, bo takiego konta jeszcze nie ma. Na prawdziwej bazie sprawdziłem tylko, że klient i administrator nie widzą wersji roboczych i nie opublikują niczego.
+- **Nowy produkt z pliku STEP (2026-12-06):** karta „Nowy model z pliku STEP” pod listą modeli: nazwa produktu, kod produktu, „Importuj STEP”. Plik do 20 MB, model do 500 elementów. Elementy dostają nazwy komponentów z pliku, kolory z pliku i kierunek rozsunięcia od środka modelu. Produkt powstaje jako szkic bez części zamiennych; „Usuń szkic” kasuje go razem z elementami. Po publikacji wersji 1 widzi go klient.
+- **Cennik (2026-12-06):** wszystkie indeksy producenta, czyli części zamienne i indeksy serwisowe, z ceną poglądową netto. Nowa cena w polu wiersza albo z pliku CSV (`indeks;nazwa;cena_netto`; pierwsza kolumna to indeks, ostatnia to cena); „Pobierz wzór CSV” daje plik z obecnymi cenami. Wiersze pliku z nieznanym indeksem albo błędną ceną nie są wczytywane i trafiają na listę do sprawdzenia. „Opublikuj cennik vN” zapisuje wersję; wiersz pokazuje trend względem poprzedniej wersji (wzrost, stała, spadek ze zmianą w procentach) i historię zmian.
+- **Nie ma:** propozycji automatu, importu PNG, „Zobacz jako klient”, serwera konwersji plików STEP.
+- **Ograniczenia importu:** konwersja działa w głównym wątku karty, więc przy dużym pliku ekran nie reaguje do jej końca. Czas i pamięć dla plików bliskich 20 MB nie są zmierzone. Element modelu ma jedną siatkę i jeden kolor.
+- **Inaczej niż we wzorze z `DESIGN.md` 6.12:** model nie koloruje elementów według stanu (zielony, bursztynowy), lista nie ma filtrów, a kafle publikacji pokazują części zamienne, elementy modelu i zmienione elementy. Karta importu nie ma importu PNG, plików przykładowych ani kart pomocy. Cennik jest listą wierszy z polem nowej ceny: kafle trendu nie filtrują i nie mają ikon ani paska udziałów, historia jest listą bez wykresu, a import CSV wpisuje ceny w pola zamiast osobnego trybu podglądu.
+- **Sprawdzone:** testami w bazie testowej i w przeglądarce testowej na atrapie; import na pliku testowym z repozytorium. **Nie sprawdzone na prawdziwej bazie kontem producenta**, bo takiego konta jeszcze nie ma, ani na plikach STEP producenta. Na prawdziwej bazie sprawdziłem tylko odmowy. Wersje robocze: klient i administrator ich nie widzą i niczego nie opublikują. Cennik i import (2026-12-07): administrator, konto bez roli, konto bez drugiego składnika i niezalogowany nie widzą cenników, nie opublikują cen, nie założą szkicu i nie usuną produktu.
 
 ### Dane przykładowe „Rowery” i instrukcje wymiany
 
