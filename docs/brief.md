@@ -96,3 +96,9 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Instrukcje wymiany są w zakresie jako funkcja nice-to-have.
 - Ustawienia MFA w module administratora dają wybór drugiego składnika: kod na e-mail, kod SMS albo aplikacja Google Authenticator. W pierwszym wydaniu drugim składnikiem jest aplikacja uwierzytelniająca.
 - Ekran logowania ma być zaprojektowany według najlepszych praktyk cyberbezpieczeństwa.
+
+**Ustalenia właściciela PartPark (2026-12-06):**
+
+- Aplikacja ma panel administratora, w którym administrator PartPark przypisuje kontom role: Klient albo Producent.
+- Klient widzi wszystkie opublikowane produkty. Zastępuje to ustalenia z 2026-11-22 i 2026-12-05, według których klient widział tylko wskazane produkty, oraz wniosek o dostęp do produktów kolejnego producenta.
+- Producent widzi wyłącznie swoje produkty i ich dane. Produktów i danych pozostałych producentów nie widzi.
