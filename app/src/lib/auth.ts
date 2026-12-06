@@ -27,6 +27,7 @@ export const MSG = {
   passwordNotSaved: 'Nie udało się zapisać hasła. Spróbuj ponownie.',
   enrollFailed: 'Nie udało się przygotować kodu QR. Odśwież stronę i spróbuj ponownie.',
   dataFailed: 'Nie udało się wczytać danych. Odśwież stronę albo spróbuj później.',
+  publishFailed: 'Nie udało się opublikować. Odśwież stronę i spróbuj ponownie.',
   roleNotSaved: 'Nie udało się zapisać roli. Odśwież stronę i spróbuj ponownie.',
 } as const
 
