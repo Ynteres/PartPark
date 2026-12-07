@@ -41,10 +41,10 @@ before(async () => {
     insert into auth.users (id, email) values
       ('${U.klient}', 'klient@partpark.example'), ('${U.producentE}', 'producent-e@partpark.example'),
       ('${U.producentB}', 'producent-b@partpark.example'), ('${U.bezRoli}', 'bez-roli@partpark.example');
-    update public.profiles set role = 'klient' where user_id = '${U.klient}';
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent E')
+    update public.profiles set is_client = true where user_id = '${U.klient}';
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent E')
       where user_id = '${U.producentE}';
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent B')
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent B')
       where user_id = '${U.producentB}';
   `)
 })

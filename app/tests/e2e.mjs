@@ -71,16 +71,10 @@ const PRODUCTS = [
 ]
 // Te same zasady co w bazie: klient i administrator widzą wszystkie (opublikowane) produkty,
 // producent tylko produkty swojego producenta, konto bez roli nic.
-// Klient widzi tylko produkty z opublikowaną wersją sBoM, producent także swoje szkice.
+// Role się sumują: administrator widzi wszystko, klient produkty z opublikowaną wersją sBoM, producent także swoje szkice.
 const visible = (u, list = PRODUCTS) =>
-  u.role === 'administrator'
-    ? list
-    : u.role === 'klient'
-      ? list.filter((p) => p.sbom_version)
-      : u.role === 'producent'
-        ? list.filter((p) => p.producer_id === u.producer_id)
-        : []
-const profile = (u) => ({ user_id: u.id, email: u.email, role: u.role, producer_id: u.producer_id })
+  list.filter((p) => u.is_administrator || (u.is_client && p.sbom_version) || (u.producer_id && p.producer_id === u.producer_id))
+const profile = (u) => ({ user_id: u.id, email: u.email, is_administrator: u.is_administrator, is_client: u.is_client, producer_id: u.producer_id })
 
 // Części, komplety i kształty modeli pochodzą z prawdziwych plików supabase/migrations i supabase/seed.sql,
 // wczytanych do bazy w pamięci. Atrapa oddaje je w takim kształcie, w jakim zwraca je Data API.
@@ -121,7 +115,8 @@ async function pilotParts() {
 const { byCode: PARTS, services: SERVICES } = await pilotParts()
 const partId = (code, key) => PARTS[code].find((p) => p.key === key).id
 function freshDb() {
-  const u = (id, email, role, producer_id = null, factor = true) => ({ id, email, role, producer_id, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
+  // Konto w atrapie ma te same cechy co profil w bazie: administrator, klient, przypisany producent.
+  const u = (id, email, role, producer_id = null, factor = true) => ({ id, email, is_administrator: role === 'administrator', is_client: role === 'klient', producer_id, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
   return {
     users: [
       u('u-klient', 'klient@partpark.example', 'klient'),
@@ -160,7 +155,7 @@ async function handle(route, db) {
     /* brak tokenu użytkownika */
   }
   const me = claims ? db.users.find((x) => x.id === claims.sub) : null
-  const owns = (u, productId) => u.role === 'producent' && db.products.some((p) => p.id === productId && p.producer_id === u.producer_id)
+  const owns = (u, productId) => u.producer_id !== null && db.products.some((p) => p.id === productId && p.producer_id === u.producer_id)
   db.calls.push({ method: req.method(), path, aal: claims?.aal ?? null })
 
   if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
@@ -203,23 +198,23 @@ async function handle(route, db) {
     if (claims.aal !== 'aal2') return send(200, [])
     const target = db.users.find((x) => 'eq.' + x.id === url.searchParams.get('user_id'))
     if (req.method() === 'PATCH') {
-      // Jak reguła w bazie: zmienia tylko administrator, tylko cudze konto, które nie jest administratorem.
-      if (me.role !== 'administrator' || !target || target === me || target.role === 'administrator') return send(200, [])
-      if (![null, 'klient', 'producent'].includes(body.role)) return send(403, { code: '42501', message: 'new row violates row-level security policy for table "profiles"' })
-      if ((body.role === 'producent') !== PRODUCERS.some((x) => x.id === body.producer_id)) return send(400, { code: '23514', message: 'violates check constraint "profiles_producent_ma_producenta"' })
-      target.role = body.role
+      // Jak w bazie: prawo zapisu obejmuje tylko rolę klienta i producenta, a zmienia wyłącznie administrator (każde konto).
+      if (Object.keys(body).some((k) => k !== 'is_client' && k !== 'producer_id')) return send(403, { code: '42501', message: 'permission denied for table profiles' })
+      if (!me.is_administrator || !target) return send(200, [])
+      if (body.producer_id !== null && !PRODUCERS.some((x) => x.id === body.producer_id)) return send(409, { code: '23503', message: 'violates foreign key constraint' })
+      target.is_client = body.is_client === true
       target.producer_id = body.producer_id
       return send(200, [profile(target)])
     }
     // Każde konto ma profil, także konto bez roli. Administrator widzi wszystkie, pozostali tylko swój.
-    if (target) return send(200, target === me || me.role === 'administrator' ? [profile(target)] : [])
-    const rows = me.role === 'administrator' ? db.users : [me]
+    if (target) return send(200, target === me || me.is_administrator ? [profile(target)] : [])
+    const rows = me.is_administrator ? db.users : [me]
     return send(200, rows.map(profile).sort((a, b) => a.email.localeCompare(b.email)))
   }
   if (path === '/rest/v1/producers') {
     if (claims.aal !== 'aal2') return send(200, [])
     const mine = visible(me, db.products).map((p) => p.producer_id)
-    return send(200, PRODUCERS.filter((x) => me.role === 'administrator' || mine.includes(x.id)))
+    return send(200, PRODUCERS.filter((x) => me.is_administrator || mine.includes(x.id)))
   }
   if (path === '/rest/v1/parts') {
     if (claims.aal !== 'aal2') return send(200, [])
@@ -227,20 +222,23 @@ async function handle(route, db) {
     const seen = visible(me, db.products)
     // Cennik: części zamienne z indeksem, ceną i nazwą produktu.
     if (!pid && (url.searchParams.get('select') ?? '').includes('price_net'))
-      return send(200, seen.flatMap((p) => db.parts[p.code].filter((x) => x.is_spare).map((x) => ({ index_code: x.index_code, name: x.name, price_net: x.price_net, products: { name: p.name } }))))
+      return send(200, seen.filter((p) => !url.searchParams.get('products.producer_id') || 'eq.' + p.producer_id === url.searchParams.get('products.producer_id')).flatMap((p) => db.parts[p.code].filter((x) => x.is_spare).map((x) => ({ index_code: x.index_code, name: x.name, price_net: x.price_net, products: { name: p.name, producer_id: p.producer_id } }))))
     if (!pid) return send(200, seen.flatMap((p) => db.parts[p.code].map((x) => ({ product_id: p.id, is_spare: x.is_spare }))))
     const product = db.products.find((p) => 'eq.' + p.id === pid)
     return send(200, product && seen.includes(product) ? db.parts[product.code] : [])
   }
   if (path === '/rest/v1/products') {
-    const rows = claims.aal === 'aal2' ? [...visible(me, db.products)] : []
+    // Filtry z adresu działają jak w bazie: katalog pyta o opublikowane, sBoM Studio o produkty swojego producenta.
+    const producer = url.searchParams.get('producer_id')
+    const published = url.searchParams.get('sbom_version') === 'not.is.null'
+    const rows = claims.aal === 'aal2' ? visible(me, db.products).filter((p) => (!producer || 'eq.' + p.producer_id === producer) && (!published || p.sbom_version)) : []
     return send(200, rows.sort((a, b) => a.name.localeCompare(b.name, 'pl')))
   }
   // sBoM Studio: te same granice co w bazie. Wersję roboczą i publikację ma tylko producent swojego produktu.
   if (path === '/rest/v1/service_items') {
     if (claims.aal !== 'aal2') return send(200, [])
     if (req.method() === 'POST') {
-      if (me.role !== 'producent' || body.producer_id !== me.producer_id) return send(403, { code: '42501', message: 'new row violates row-level security policy' })
+      if (!me.producer_id || body.producer_id !== me.producer_id) return send(403, { code: '42501', message: 'new row violates row-level security policy' })
       if (db.services.some((x) => x.producer_id === body.producer_id && x.code === body.code)) return send(409, { code: '23505', message: 'duplicate key value' })
       const row = { id: 'srv-' + db.services.length, ...body }
       db.services.push(row)
@@ -291,12 +289,12 @@ async function handle(route, db) {
   }
   // Cennik: wersje i historię widzi tylko producent, a ceny zmienia tylko publikacja cennika.
   if (path === '/rest/v1/price_lists' || path === '/rest/v1/price_changes') {
-    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(200, [])
+    if (claims.aal !== 'aal2' || !me.producer_id) return send(200, [])
     const lists = db.priceLists.filter((l) => l.producer_id === me.producer_id)
     return send(200, path === '/rest/v1/price_lists' ? lists : db.priceChanges.filter((c) => lists.some((l) => l.id === c.price_list_id)))
   }
   if (path === '/rest/v1/rpc/publish_prices') {
-    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(403, { code: '42501', message: 'To konto nie może opublikować cennika.' })
+    if (claims.aal !== 'aal2' || !me.producer_id) return send(403, { code: '42501', message: 'To konto nie może opublikować cennika.' })
     const list = { id: 'pl-' + db.priceLists.length, producer_id: me.producer_id, version: db.priceLists.filter((l) => l.producer_id === me.producer_id).length + 1, published_on: '2026-12-06' }
     const changes = []
     for (const { code, price_net } of body.p_prices) {
@@ -317,7 +315,7 @@ async function handle(route, db) {
   }
   // Nowy produkt z importu: szkic bez wersji sBoM, elementy partiami, usuwanie tylko szkicu.
   if (path.startsWith('/rest/v1/rpc/')) {
-    if (claims.aal !== 'aal2' || me.role !== 'producent') return send(403, { code: '42501', message: 'To konto nie może zmieniać modeli.' })
+    if (claims.aal !== 'aal2' || !me.producer_id) return send(403, { code: '42501', message: 'To konto nie może zmieniać modeli.' })
     if (path.endsWith('/import_model')) {
       if (db.products.some((p) => p.producer_id === me.producer_id && p.code === body.p_code)) return send(409, { code: '23505', message: 'Produkt o tym kodzie już istnieje.' })
       const product = { id: 'p-nowy-' + db.products.length, producer_id: me.producer_id, code: body.p_code, name: body.p_name, sbom_version: null, sbom_published_on: null, producers: { name: PRODUCERS.find((x) => x.id === me.producer_id).name } }
@@ -701,7 +699,7 @@ await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone
   await t.ctx.close()
 })
 
-await scenario('administrator nadaje role: producent z wyborem producenta, potem klient; zmiana działa po zalogowaniu konta', async () => {
+await scenario('administrator nadaje role: producent, potem także klient; konto z dwiema rolami wybiera perspektywę w nagłówku', async () => {
   const t = await open('/', { viewport: { width: 1280, height: 800 } })
   const login = async (email, title) => {
     await waitTitle(t, 'Zaloguj się')
@@ -713,26 +711,32 @@ await scenario('administrator nadaje role: producent z wyborem producenta, potem
   const logout = () => t.page.click('.hdr .secondary')
   const tiles = async () => (await t.page.locator('.tiles dd').allInnerTexts()).join('/')
   const row = (email) => t.page.locator('.accounts li', { hasText: email })
+  const tags = async (r) => (await r.locator('.acc-tags .tag').allInnerTexts()).join('|')
   const target = () => t.db.users.find((x) => x.id === 'u-bezroli')
+  const persp = async () => (await t.page.locator('.persp button').allInnerTexts()).join('|')
+  const pressed = async () => (await t.page.locator('.persp button[aria-pressed=true]').allInnerTexts()).join('|')
 
   await login('administrator@partpark.example', 'Administracja platformy')
   await t.page.waitForSelector('.accounts li')
   ok((await t.page.locator('.accounts li').count()) === 6, 'liczba kont na liście: ' + (await t.page.locator('.accounts li').count()))
-  // Konto, które czeka na rolę, jest pierwsze; administratorzy na końcu i bez pól.
+  ok((await t.page.locator('.persp').count()) === 0, 'konto z jedną rolą ma przełącznik perspektywy')
+  // Konto, które czeka na rolę, jest pierwsze; administratorzy na końcu.
   const first = await t.page.locator('.accounts li').first().innerText()
   ok(first.includes('bezroli@partpark.example') && first.includes('Bez roli'), 'pierwszy wiersz: ' + first)
   const own = row('administrator@partpark.example')
-  ok((await own.locator('select, button').count()) === 0, 'wiersz administratora ma pola do zmiany roli')
+  ok((await tags(own)) === 'Administrator platformy', 'pigułki wiersza administratora: ' + (await tags(own)))
   ok((await own.innerText()).includes('To Twoje konto') && (await own.innerText()).includes('Roli administratora nie zmienisz w aplikacji'), 'opis wiersza administratora: ' + (await own.innerText()))
-  const options = await row('bezroli@').locator('.acc-role select option').allInnerTexts()
-  ok(options.join('|') === 'Bez roli|Klient|Producent', 'role do wyboru: ' + options.join('|'))
+  const r = row('bezroli@')
+  const boxes = await r.locator('.acc-roles label').allInnerTexts()
+  ok(boxes.join('|') === 'Klient|Producent', 'role do wyboru: ' + boxes.join('|'))
+  const klient = r.getByLabel('Klient: konto bezroli@partpark.example')
+  const producent = r.getByLabel('Producent: konto bezroli@partpark.example')
 
   // Producent: najpierw trzeba wskazać producenta.
-  const r = row('bezroli@')
   const save = r.locator('.acc-save')
   ok(await save.isDisabled(), '„Zapisz” aktywne bez zmiany')
   ok((await r.locator('.acc-prod').count()) === 0, 'lista producentów widoczna przed wyborem roli „Producent”')
-  await r.locator('.acc-role select').selectOption('producent')
+  await producent.check()
   ok(await save.isDisabled(), '„Zapisz” aktywne bez wskazanego producenta')
   const producers = await r.locator('.acc-prod select option').allInnerTexts()
   ok(producers.join('|') === 'Wybierz producenta|Producent B|Producent C|Producent D', 'lista producentów: ' + producers.join('|'))
@@ -741,22 +745,23 @@ await scenario('administrator nadaje role: producent z wyborem producenta, potem
   await save.click()
   await r.locator('[role=status]').waitFor()
   await snap(t, '9b-konta-i-role-po-zapisie', true)
-  ok((await r.locator('.tag').innerText()) === 'Producent · Producent D', 'pigułka po zapisie: ' + (await r.locator('.tag').innerText()))
+  ok((await tags(r)) === 'Producent · Producent D', 'pigułka po zapisie: ' + (await tags(r)))
   ok((await tiles()) === '3/2/1/0', 'kafle po nadaniu roli producenta: ' + (await tiles()))
-  ok(target().role === 'producent' && target().producer_id === 'pr-d', 'zapis roli producenta nie dotarł do serwera')
+  ok(target().producer_id === 'pr-d' && target().is_client === false, 'zapis roli producenta nie dotarł do serwera')
   ok(await save.isDisabled(), '„Zapisz” aktywne po zapisie')
   const patch = t.db.calls.filter((c) => c.method === 'PATCH')
   ok(patch.length === 1 && patch[0].path === '/rest/v1/profiles' && patch[0].aal === 'aal2', 'żądanie zmiany roli: ' + JSON.stringify(patch))
 
-  // To konto po zalogowaniu jest producentem D i widzi tylko jego produkt.
+  // To konto po zalogowaniu jest producentem D i widzi tylko jego produkt. Jedna rola: bez przełącznika.
   await logout()
   await login('bezroli@partpark.example', 'sBoM Studio · Repozytorium')
   await t.page.waitForSelector('.repo li')
   const asProducer = await t.page.locator('body').innerText()
   ok((await t.page.locator('.repo li').count()) === 1 && asProducer.includes('Pompa odśrodkowa') && !asProducer.includes('Wózek') && !asProducer.includes('Krzesło'), 'ekran nowego producenta: ' + asProducer.slice(0, 200))
+  ok((await t.page.locator('.persp').count()) === 0, 'producent z jedną rolą ma przełącznik perspektywy')
   await logout()
 
-  // Odmowa serwera (zero zmienionych wierszy) daje komunikat i nie zmienia pigułki.
+  // Odmowa serwera (zero zmienionych wierszy) daje komunikat i nie zmienia pigułek.
   await login('administrator@partpark.example', 'Administracja platformy')
   await t.page.waitForSelector('.accounts li')
   const refuse = (route) =>
@@ -764,55 +769,110 @@ await scenario('administrator nadaje role: producent z wyborem producenta, potem
       ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: '[]' })
       : route.fallback()
   await t.ctx.route(API + '/rest/v1/profiles*', refuse)
-  await r.locator('.acc-role select').selectOption('klient')
-  ok((await r.locator('.acc-prod').count()) === 0, 'lista producentów została po zmianie roli na „Klient”')
+  await klient.check()
+  ok((await r.locator('.acc-prod').count()) === 1, 'lista producentów zniknęła po dopisaniu roli „Klient”')
   await save.click()
   await r.locator('[role=alert]').waitFor()
   ok((await r.locator('[role=alert]').innerText()).includes('Nie udało się zapisać roli'), 'komunikat po odmowie: ' + (await r.locator('[role=alert]').innerText()))
   await snap(t, '9c-konta-i-role-odmowa')
-  ok((await r.locator('.tag').innerText()) === 'Producent · Producent D' && target().role === 'producent', 'rola zmieniona mimo odmowy')
+  ok((await tags(r)) === 'Producent · Producent D' && target().is_client === false, 'rola zmieniona mimo odmowy')
   await t.ctx.unroute(API + '/rest/v1/profiles*', refuse)
 
-  // Klient: producent znika z profilu.
+  // Druga rola na tym samym koncie: producent D i klient.
   await save.click()
   await r.locator('[role=status]').waitFor()
-  ok((await r.locator('.tag').innerText()) === 'Klient' && (await r.locator('[role=alert]').count()) === 0, 'pigułka po zmianie na klienta: ' + (await r.locator('.tag').innerText()))
-  ok(target().role === 'klient' && target().producer_id === null, 'zapis roli klienta: ' + JSON.stringify(profile(target())))
-  ok((await tiles()) === '4/1/1/0', 'kafle po zmianie na klienta: ' + (await tiles()))
-  await logout()
-  await login('bezroli@partpark.example', 'Katalog')
-  await t.page.waitForSelector('.products li')
-  ok((await t.page.locator('.products li').count()) === 3, 'nowy klient nie widzi wszystkich opublikowanych produktów')
+  ok((await tags(r)) === 'Producent · Producent D|Klient' && (await r.locator('[role=alert]').count()) === 0, 'pigułki po dopisaniu klienta: ' + (await tags(r)))
+  ok(target().is_client === true && target().producer_id === 'pr-d', 'zapis dwóch ról: ' + JSON.stringify(profile(target())))
+  ok((await tiles()) === '4/2/1/0', 'kafle po dopisaniu klienta: ' + (await tiles()))
+  await snap(t, '9d-konta-i-role-dwie-role', true)
   await logout()
 
-  // Zdjęcie roli.
+  // Konto z dwiema rolami: najpierw sBoM Studio, w nagłówku przełącznik; perspektywa klienta pokazuje cały katalog.
+  await login('bezroli@partpark.example', 'sBoM Studio · Repozytorium')
+  ok((await persp()) === 'Producent · sBoM Studio|Klient' && (await pressed()) === 'Producent · sBoM Studio', 'przełącznik perspektywy: ' + (await persp()) + ' / ' + (await pressed()))
+  await t.page.locator('.persp button', { hasText: 'Klient' }).click()
+  await waitTitle(t, 'Katalog')
+  await t.page.waitForSelector('.products li')
+  ok((await t.page.locator('.products li').count()) === 3 && (await pressed()) === 'Klient', 'perspektywa klienta: ' + (await t.page.locator('.products li').count()) + ' produktów')
+  await snap(t, '20-dwie-role-perspektywa-klienta')
+  // Wybrana perspektywa zostaje po odświeżeniu strony w tej samej karcie.
+  await t.page.reload()
+  await waitTitle(t, 'Katalog')
+  ok((await pressed()) === 'Klient', 'perspektywa po odświeżeniu: ' + (await pressed()))
+  await t.page.locator('.persp button', { hasText: 'Producent' }).click()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.waitForSelector('.repo li')
+  ok((await t.page.locator('.repo li').count()) === 1, 'repozytorium po powrocie do perspektywy producenta')
+  await logout()
+
+  // Zdjęcie obu ról.
   await login('administrator@partpark.example', 'Administracja platformy')
   await t.page.waitForSelector('.accounts li')
-  await r.locator('.acc-role select').selectOption('')
+  await klient.uncheck()
+  await producent.uncheck()
   await save.click()
   await r.locator('[role=status]').waitFor()
-  ok((await r.locator('.tag').innerText()) === 'Bez roli' && target().role === null, 'zdjęcie roli')
+  ok((await tags(r)) === 'Bez roli' && target().is_client === false && target().producer_id === null, 'zdjęcie ról: ' + (await tags(r)))
+
+  // Administrator dopisuje sobie rolę klienta: zostaje administratorem, a w nagłówku od razu pojawia się przełącznik.
+  await own.getByLabel('Klient: konto administrator@partpark.example').check()
+  await own.locator('.acc-save').click()
+  await own.locator('[role=status]').waitFor()
+  ok((await tags(own)) === 'Administrator platformy|Klient', 'pigułki administratora z rolą klienta: ' + (await tags(own)))
+  const admin = t.db.users.find((x) => x.id === 'u-admin')
+  ok(admin.is_administrator === true && admin.is_client === true, 'konto administratora po zapisie: ' + JSON.stringify(profile(admin)))
+  await t.page.waitForSelector('.persp')
+  ok((await persp()) === 'Administrator|Klient' && (await pressed()) === 'Administrator', 'przełącznik administratora: ' + (await persp()) + ' / ' + (await pressed()))
+  await snap(t, '21-administrator-z-rola-klienta')
+  await t.page.locator('.persp button', { hasText: 'Klient' }).click()
+  await waitTitle(t, 'Katalog')
+  await t.page.waitForSelector('.products li')
+  ok((await t.page.locator('.products li').count()) === 3, 'katalog administratora w perspektywie klienta')
+  await t.page.locator('.persp button', { hasText: 'Administrator' }).click()
+  await waitTitle(t, 'Administracja platformy')
+  // Aplikacja nie wysyła do bazy niczego poza rolą klienta i producentem.
+  const sent = t.db.calls.filter((c) => c.method === 'PATCH')
+  ok(sent.length >= 4, 'liczba zapisów ról: ' + sent.length)
   ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
 
-await scenario('administrator na telefonie: lista kont mieści się w szerokości okna', async () => {
+await scenario('administrator na telefonie: lista kont i przełącznik perspektywy mieszczą się w szerokości okna', async () => {
   const t = await open()
+  // Konto administratora ma w tym scenariuszu także role klienta i producenta: przełącznik ma trzy pozycje.
+  Object.assign(t.db.users.find((x) => x.id === 'u-admin'), { is_client: true, producer_id: 'pr-b' })
+  // Producent B ma też szkic bez opublikowanej wersji. Przez rolę administratora konto widzi w bazie wszystkie produkty.
+  t.db.products.push({ id: 'p-szkic', producer_id: 'pr-b', code: 'SZKIC-1', name: 'Szkic producenta B', sbom_version: null, sbom_published_on: null, producers: { name: 'Producent B' } })
+  t.db.parts['SZKIC-1'] = []
   await waitTitle(t, 'Zaloguj się')
   await t.signIn('administrator@partpark.example')
   await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
   await t.code()
   await waitTitle(t, 'Administracja platformy')
   await t.page.waitForSelector('.accounts li')
+  const labels = (await t.page.locator('.persp button').allInnerTexts()).join('|')
+  ok(labels === 'Administrator|Producent|Klient', 'przełącznik na telefonie: ' + labels)
   const r = t.page.locator('.accounts li', { hasText: 'bezroli@' })
-  await r.locator('.acc-role select').selectOption('producent')
+  await r.getByLabel('Producent: konto bezroli@partpark.example').check()
   await r.locator('.acc-prod select').selectOption({ label: 'Producent B' })
   await snap(t, '10-konta-i-role-telefon')
   const size = await t.page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: window.innerWidth }))
   ok(size.page <= size.window, 'ekran administratora przewija się w poziomie: ' + JSON.stringify(size))
   const box = await r.locator('.acc-save').boundingBox()
   ok(box && box.x >= 0 && box.x + box.width <= size.window, '„Zapisz” poza oknem')
+  const sw = await t.page.locator('.persp').boundingBox()
+  ok(sw && sw.x >= 0 && sw.x + sw.width <= size.window, 'przełącznik perspektywy poza oknem')
+  // Każda perspektywa mieści się w oknie telefonu i pokazuje tylko swoje produkty, choć konto widzi w bazie wszystkie:
+  // sBoM Studio same modele Producenta B (ze szkicem), katalog klienta same produkty opublikowane (bez szkicu).
+  for (const [name, title, list, count] of [['Producent', 'sBoM Studio · Repozytorium', '.repo li', 2], ['Klient', 'Katalog', '.products li', 3]]) {
+    await t.page.locator('.persp button', { hasText: name }).click()
+    await waitTitle(t, title)
+    await t.page.waitForSelector(list)
+    ok((await t.page.locator(list).count()) === count, `perspektywa „${name}”: ${await t.page.locator(list).count()} pozycji zamiast ${count}`)
+    ok(await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `perspektywa „${name}” przewija się w poziomie`)
+  }
+  await snap(t, '22-przelacznik-telefon')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })

@@ -49,12 +49,12 @@ before(async () => {
       ('${U.bezRoli}', 'bez-roli@partpark.example'),
       ('${U.admin2}', 'administrator-2@partpark.example');
     -- Profile założył wyzwalacz na auth.users. Role nadaje tu właściciel bazy, tak jak w panelu Supabase.
-    update public.profiles set role = 'klient' where user_id in ('${U.klientPompa}', '${U.klientWozek}');
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent B')
+    update public.profiles set is_client = true where user_id in ('${U.klientPompa}', '${U.klientWozek}');
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent B')
       where user_id = '${U.producentB}';
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent D')
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent D')
       where user_id = '${U.producentD}';
-    update public.profiles set role = 'administrator' where user_id in ('${U.admin}', '${U.admin2}');
+    update public.profiles set is_administrator = true where user_id in ('${U.admin}', '${U.admin2}');
     -- Wpisy z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła już z nich nie korzysta.
     insert into public.client_product_access (client_id, product_id) values
       ('${U.klientPompa}', (select id from public.products where code = 'HT-50-160')),
@@ -84,12 +84,12 @@ const token = (sub, aal = 'aal2') => ({ sub, aal, role: 'authenticated' })
 const przelacz = (tx, claims) => tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
 const WSZYSTKIE = ['ER-300', 'HT-50-160', 'PT-2500']
 const producent = (nazwa) => `(select id from public.producers where name = '${nazwa}')`
-// Próba zmiany roli jako dane konto. Zwraca liczbę zmienionych wierszy.
-const zmienRole = (claims, cel, rola, prod = 'null') =>
+// Próba zmiany ról jako dane konto: rola klienta (tak albo nie) i producent (albo brak). Zwraca liczbę zmienionych wierszy.
+const zmienRole = (claims, cel, klient, prod = 'null') =>
   jako(claims, async (tx) =>
     (
       await tx.query(
-        `update public.profiles set role = ${rola ? `'${rola}'` : 'null'}, producer_id = ${prod}
+        `update public.profiles set is_client = ${klient ? 'true' : 'false'}, producer_id = ${prod}
          where user_id = '${cel}' returning user_id`,
       )
     ).rows.length,
@@ -168,14 +168,15 @@ test('niezalogowany (anon) nie ma dostępu do tabel ani do funkcji pomocniczych'
     'select * from public.producers',
     'select * from public.profiles',
     'select * from public.client_product_access',
-    'select private.user_role()',
-    `update public.profiles set role = 'klient'`,
+    'select private.is_admin()',
+    'select private.is_client()',
+    `update public.profiles set is_client = true`,
   ]) {
     await assert.rejects(jako(null, (tx) => tx.query(sql)), /permission denied/, sql)
   }
 })
 
-test('poza rolą i producentem w profilu zalogowany użytkownik niczego nie zapisze, także administrator', async () => {
+test('poza rolą klienta i producentem w profilu zalogowany użytkownik niczego nie zapisze, także administrator', async () => {
   const proby = [
     [U.klientPompa, `update public.profiles set email = 'x' where user_id = '${U.klientPompa}'`],
     [U.admin, `update public.profiles set email = 'x' where user_id = '${U.bezRoli}'`],
@@ -190,7 +191,7 @@ test('poza rolą i producentem w profilu zalogowany użytkownik niczego nie zapi
     [U.producentB, `update public.products set name = 'x'`],
     [U.admin, `insert into public.producers (name) values ('Producent X')`],
     [U.admin, `delete from public.client_product_access`],
-    [U.admin, `insert into public.profiles (user_id, role) values ('${NOWE}', 'klient')`],
+    [U.admin, `insert into public.profiles (user_id, is_client) values ('${NOWE}', true)`],
   ]
   for (const [id, sql] of proby) {
     await assert.rejects(jako(token(id), (tx) => tx.query(sql)), /permission denied/, sql)
@@ -208,26 +209,57 @@ test('dostęp do produktu można nadać tylko kontu klienta', async () => {
   )
 })
 
-test('konto producenta musi mieć producenta, a pozostałe role i konto bez roli nie mogą go mieć', async () => {
+test('konto może mieć kilka ról naraz, a uprawnienia się sumują', async () => {
   const b = producent('Producent B')
-  for (const zmiana of [`role = 'producent'`, `role = 'klient', producer_id = ${b}`, `producer_id = ${b}`]) {
-    await assert.rejects(
-      db.query(`update public.profiles set ${zmiana} where user_id = $1`, [U.bezRoli]),
-      /profiles_producent_ma_producenta/,
-      zmiana,
+  const pompa = `(select id from public.products where code = 'HT-50-160')`
+  const wozek = `(select id from public.products where code = 'PT-2500')`
+  // Klient i producent B w jednym koncie: katalog jak klient, wersje robocze tylko własnego producenta.
+  const klientProducent = await jako(token(U.admin), async (tx) => {
+    await tx.query(`update public.profiles set is_client = true, producer_id = ${b} where user_id = '${U.bezRoli}'`)
+    await przelacz(tx, token(U.bezRoli))
+    const produkty = (await tx.query('select code from public.products order by code')).rows.map((r) => r.code)
+    const swoja = (await tx.query(`insert into public.sbom_drafts (product_id, changes) values (${wozek}, '{}') returning product_id`)).rows.length
+    await tx.query('savepoint obca')
+    const obca = await tx.query(`insert into public.sbom_drafts (product_id, changes) values (${pompa}, '{}')`).then(
+      () => 'przeszło',
+      (e) => e.message,
     )
-  }
-  // Te same ograniczenia obowiązują administratora w aplikacji.
-  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'producent'), /profiles_producent_ma_producenta/)
-  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'klient', b), /profiles_producent_ma_producenta/)
+    await tx.query('rollback to savepoint obca')
+    const cenniki = (await tx.query('select private.user_producer_id() is not null as producent, private.is_client() as klient, private.is_admin() as administrator')).rows[0]
+    return { produkty, swoja, obca, cenniki }
+  })
+  assert.deepEqual(klientProducent.produkty, WSZYSTKIE)
+  assert.equal(klientProducent.swoja, 1)
+  assert.match(klientProducent.obca, /row-level security/)
+  assert.deepEqual(klientProducent.cenniki, { producent: true, klient: true, administrator: false })
+
+  // Administrator dopisuje sobie rolę klienta i producenta. Zostaje administratorem.
+  const adminZRolami = await jako(token(U.admin), async (tx) => {
+    const zmiana = await tx.query(
+      `update public.profiles set is_client = true, producer_id = ${b} where user_id = '${U.admin}'
+       returning is_administrator, is_client, producer_id is not null as producent`,
+    )
+    const profile = (await tx.query('select count(*)::int as n from public.profiles')).rows[0].n
+    const szkic = (await tx.query(`insert into public.sbom_drafts (product_id, changes) values (${wozek}, '{}') returning product_id`)).rows.length
+    return { wiersz: zmiana.rows[0], profile, szkic }
+  })
+  assert.deepEqual(adminZRolami.wiersz, { is_administrator: true, is_client: true, producent: true })
+  assert.equal(adminZRolami.profile, 7)
+  assert.equal(adminZRolami.szkic, 1)
+
+  // Sama rola administratora nie daje dostępu do sBoM Studio.
+  await assert.rejects(
+    jako(token(U.admin), (tx) => tx.query(`insert into public.sbom_drafts (product_id, changes) values (${wozek}, '{}')`)),
+    /row-level security/,
+  )
 })
 
 test('każde nowe konto dostaje profil bez roli, a zmiana e-maila trafia do profilu', async () => {
   const profil = async () =>
-    (await db.query(`select email, role, producer_id from public.profiles where user_id = $1`, [NOWE])).rows
+    (await db.query(`select email, is_administrator, is_client, producer_id from public.profiles where user_id = $1`, [NOWE])).rows
   try {
     await db.query(`insert into auth.users (id, email) values ($1, 'nowe@partpark.example')`, [NOWE])
-    assert.deepEqual(await profil(), [{ email: 'nowe@partpark.example', role: null, producer_id: null }])
+    assert.deepEqual(await profil(), [{ email: 'nowe@partpark.example', is_administrator: false, is_client: false, producer_id: null }])
     assert.deepEqual(await widok(token(NOWE)), { ...NIC, profile: 1 })
     await db.query(`update auth.users set email = 'zmienione@partpark.example' where id = $1`, [NOWE])
     assert.equal((await profil())[0].email, 'zmienione@partpark.example')
@@ -241,10 +273,10 @@ test('administrator nadaje i zdejmuje role klienta i producenta, a zmiana dział
   // Konto bez roli zostaje klientem i widzi katalog.
   const jakoKlient = await jako(token(U.admin), async (tx) => {
     const zmiana = await tx.query(
-      `update public.profiles set role = 'klient', producer_id = null where user_id = '${U.bezRoli}'
-       returning role, role_changed_by, role_changed_at is not null as ma_date`,
+      `update public.profiles set is_client = true, producer_id = null where user_id = '${U.bezRoli}'
+       returning is_client, role_changed_by, role_changed_at is not null as ma_date`,
     )
-    assert.deepEqual(zmiana.rows, [{ role: 'klient', role_changed_by: U.admin, ma_date: true }])
+    assert.deepEqual(zmiana.rows, [{ is_client: true, role_changed_by: U.admin, ma_date: true }])
     await przelacz(tx, token(U.bezRoli))
     return (await tx.query('select code from public.products order by code')).rows.map((r) => r.code)
   })
@@ -253,7 +285,7 @@ test('administrator nadaje i zdejmuje role klienta i producenta, a zmiana dział
   // Konto bez roli zostaje producentem B i widzi tylko jego produkt.
   const jakoProducent = await jako(token(U.admin), async (tx) => {
     await tx.query(
-      `update public.profiles set role = 'producent', producer_id = ${producent('Producent B')}
+      `update public.profiles set producer_id = ${producent('Producent B')}
        where user_id = '${U.bezRoli}'`,
     )
     await przelacz(tx, token(U.bezRoli))
@@ -273,7 +305,7 @@ test('administrator nadaje i zdejmuje role klienta i producenta, a zmiana dział
 
   // Zdjęcie roli odbiera dostęp do danych.
   const bezRoli = await jako(token(U.admin), async (tx) => {
-    await tx.query(`update public.profiles set role = null, producer_id = null where user_id = '${U.klientPompa}'`)
+    await tx.query(`update public.profiles set is_client = false, producer_id = null where user_id = '${U.klientPompa}'`)
     await przelacz(tx, token(U.klientPompa))
     return (await tx.query('select code from public.products')).rows.length
   })
@@ -285,34 +317,47 @@ test('administrator nadaje i zdejmuje role klienta i producenta, a zmiana dział
 })
 
 test('roli administratora nie da się nadać ani zdjąć w aplikacji', async () => {
-  // Nadanie roli administratora odrzuca reguła dostępu.
-  await assert.rejects(zmienRole(token(U.admin), U.bezRoli, 'administrator'), /row-level security/)
-  await assert.rejects(zmienRole(token(U.admin), U.klientPompa, 'administrator'), /row-level security/)
-  // Administrator nie zmieni swojego konta ani konta innego administratora.
-  assert.equal(await zmienRole(token(U.admin), U.admin, 'klient'), 0)
-  assert.equal(await zmienRole(token(U.admin), U.admin, 'administrator'), 0)
-  assert.equal(await zmienRole(token(U.admin), U.admin2, 'klient'), 0)
-  assert.equal(await zmienRole(token(U.admin), U.admin2, null), 0)
+  // Aplikacja nie ma prawa zapisu do kolumny z rolą administratora: odmowa zapada przed regułami dostępu.
+  const proby = [
+    [U.admin, `update public.profiles set is_administrator = true where user_id = '${U.bezRoli}'`],
+    [U.admin, `update public.profiles set is_administrator = false where user_id = '${U.admin2}'`],
+    [U.admin, `update public.profiles set is_administrator = false where user_id = '${U.admin}'`],
+    [U.admin, `update public.profiles set is_administrator = true, is_client = true where user_id = '${U.klientPompa}'`],
+    [U.klientPompa, `update public.profiles set is_administrator = true where user_id = '${U.klientPompa}'`],
+    [U.producentB, `update public.profiles set is_administrator = true where user_id = '${U.producentB}'`],
+    [U.bezRoli, `update public.profiles set is_administrator = true where user_id = '${U.bezRoli}'`],
+  ]
+  for (const [id, sql] of proby) {
+    await assert.rejects(jako(token(id), (tx) => tx.query(sql)), /permission denied/, sql)
+  }
+  // Zmiana pozostałych ról na koncie administratora nie rusza roli administratora.
+  const poZmianie = await jako(token(U.admin), async (tx) => {
+    await tx.query(`update public.profiles set is_client = true where user_id = '${U.admin2}'`)
+    await tx.query(`update public.profiles set is_client = false, producer_id = null where user_id = '${U.admin2}'`)
+    return (await tx.query(`select is_administrator from public.profiles where user_id = '${U.admin2}'`)).rows[0].is_administrator
+  })
+  assert.equal(poZmianie, true)
 })
 
 test('ról nie zmieni nikt poza administratorem z drugim składnikiem', async () => {
   const d = producent('Producent D')
   const proby = [
-    // Klient nie zrobi z siebie administratora ani producenta i nie zmieni cudzego konta.
-    [token(U.klientPompa), U.klientPompa, 'administrator', 'null'],
-    [token(U.klientPompa), U.klientPompa, 'producent', d],
-    [token(U.klientPompa), U.klientWozek, null, 'null'],
-    // Producent B nie przepisze się do producenta D i nie zmieni konta producenta D.
-    [token(U.producentB), U.producentB, 'producent', d],
-    [token(U.producentB), U.producentD, 'klient', 'null'],
+    // Klient nie zrobi z siebie producenta, nie zdejmie sobie roli i nie zmieni cudzego konta.
+    [token(U.klientPompa), U.klientPompa, true, d],
+    [token(U.klientPompa), U.klientPompa, false, 'null'],
+    [token(U.klientPompa), U.klientWozek, false, 'null'],
+    // Producent B nie przepisze się do producenta D, nie dopisze sobie roli klienta i nie zmieni konta producenta D.
+    [token(U.producentB), U.producentB, false, d],
+    [token(U.producentB), U.producentB, true, producent('Producent B')],
+    [token(U.producentB), U.producentD, true, 'null'],
     // Konto bez roli nie nada sobie roli.
-    [token(U.bezRoli), U.bezRoli, 'klient', 'null'],
+    [token(U.bezRoli), U.bezRoli, true, 'null'],
     // Administrator bez drugiego składnika niczego nie zmieni.
-    [token(U.admin, 'aal1'), U.bezRoli, 'klient', 'null'],
-    [{ sub: U.admin, role: 'authenticated' }, U.bezRoli, 'klient', 'null'],
+    [token(U.admin, 'aal1'), U.bezRoli, true, 'null'],
+    [{ sub: U.admin, role: 'authenticated' }, U.bezRoli, true, 'null'],
   ]
-  for (const [claims, cel, rola, prod] of proby) {
-    assert.equal(await zmienRole(claims, cel, rola, prod), 0, JSON.stringify([claims.sub, cel, rola]))
+  for (const [claims, cel, klient, prod] of proby) {
+    assert.equal(await zmienRole(claims, cel, klient, prod), 0, JSON.stringify([claims.sub, cel, klient]))
   }
 })
 
@@ -526,7 +571,7 @@ test('prawa zapisu w aplikacji: rola w profilu, wersja robocza sBoM i dopisanie 
         [prawo],
       )
     ).rows.map((r) => r.kolumna)
-  assert.deepEqual(await kolumny('update'), ['profiles.producer_id', 'profiles.role'])
+  assert.deepEqual(await kolumny('update'), ['profiles.is_client', 'profiles.producer_id'])
   assert.deepEqual(await kolumny('insert'), ['service_items.code', 'service_items.name', 'service_items.price_net', 'service_items.producer_id'])
   const anon = await db.query(`
     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace

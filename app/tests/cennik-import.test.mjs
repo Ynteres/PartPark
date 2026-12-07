@@ -39,10 +39,10 @@ before(async () => {
       ('${U.klient}', 'klient@partpark.example'), ('${U.producentB}', 'producent-b@partpark.example'),
       ('${U.producentD}', 'producent-d@partpark.example'), ('${U.admin}', 'administrator@partpark.example'),
       ('${U.bezRoli}', 'bez-roli@partpark.example');
-    update public.profiles set role = 'klient' where user_id = '${U.klient}';
-    update public.profiles set role = 'administrator' where user_id = '${U.admin}';
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent B') where user_id = '${U.producentB}';
-    update public.profiles set role = 'producent', producer_id = (select id from public.producers where name = 'Producent D') where user_id = '${U.producentD}';
+    update public.profiles set is_client = true where user_id = '${U.klient}';
+    update public.profiles set is_administrator = true where user_id = '${U.admin}';
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent B') where user_id = '${U.producentB}';
+    update public.profiles set producer_id = (select id from public.producers where name = 'Producent D') where user_id = '${U.producentD}';
   `)
   const one = async (sql) => (await db.query(sql)).rows[0]
   ID.pompa = (await one(`select id from public.products where code = 'HT-50-160'`)).id
