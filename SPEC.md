@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.11 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma cztery ekrany: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik), 2026-12-06 |
+| Wersja | 1.12 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma cztery ekrany: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik; konto może mieć kilka ról i wybiera perspektywę w nagłówku), 2026-12-07 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -21,11 +21,11 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu, którzy 
 - Kto jeszcze z niej korzysta:
   - **Właściciel produktu (Product Owner)** po stronie producenta: przygotowuje sBoM i aktualizuje cennik w module sBoM Studio. Przeważnie jeden na producenta, z wieloma produktami.
   - **Administrator producenta:** osoba nominowana do tej roli przez przedsiębiorstwo, które produkuje dany produkt. W osobnym module administratora ustawia adres biura obsługi klienta. Kolejne ustawienia techniczne (własny serwer pocztowy, MFA, połączenie z API Claude AI, integracja z ERP) dochodzą w tym module po pierwszym wydaniu.
-  - **Administrator PartPark:** zaprasza nowe konta i nadaje im role. Rolę Klient albo Producent nadaje w aplikacji, na ekranie „Konta i role”; przy roli Producent wskazuje producenta, do którego należy konto właściciela produktu. Zaproszenie, rolę administratora producenta (po nominacji) i domyślne dane firmy klienta ustawia w panelu Supabase. Resetuje też hasło albo aplikację uwierzytelniającą użytkownika, który stracił dostęp.
+  - **Administrator PartPark:** zaprasza nowe konta i nadaje im role. Role Klient i Producent nadaje w aplikacji, na ekranie „Konta i role”; przy roli Producent wskazuje producenta, do którego należy konto właściciela produktu. Konto może mieć kilka ról naraz, także konto administratora. Zaproszenie, rolę administratora producenta (po nominacji) i domyślne dane firmy klienta ustawia w panelu Supabase. Resetuje też hasło albo aplikację uwierzytelniającą użytkownika, który stracił dostęp.
   - **Biuro obsługi klienta (BOK) producenta:** odbiera zapytanie e-mailem i przesyła ostateczną ofertę. Pracuje poza aplikacją.
 - Ograniczenia (czas, dane, dostęp, liczba użytkowników):
   - Liczba użytkowników: ok. 500 klientów łącznie, ok. 100 pracuje online w ciągu dnia. Na starcie MVP w aplikacji jest od jednego do trzech producentów, a największy ma do 20 produktów. Pilotaż nie obejmuje placów zabaw. Dane pilotażu to trzy produkty z prototypu w wersji 12: wózek paletowy Producenta B, krzesło obrotowe Producenta C i pompa odśrodkowa Producenta D. Poza danymi pilotażu baza ma dane przykładowe z kategorii „Rowery” (decyzja właściciela PartPark z 2026-12-06): rower górski, szosowy, turystyczny i dziecięcy Producenta E, każdy z sBoM, cenami poglądowymi, kompletami i instrukcjami wymiany. Te dane też są fikcyjne.
-  - Dostęp: logowanie hasłem i kodem z aplikacji uwierzytelniającej (MFA). Konta zaprasza administrator PartPark w panelu Supabase, a role nadaje w aplikacji. Klient widzi wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. To decyzja właściciela PartPark z 2026-12-06; zastępuje decyzję z 2026-12-05, według której klient widział tylko produkty wskazane mu przez administratora. Klient nie widzi ekranów sBoM Studio ani modułu administratora. Właściciel produktu widzi wyłącznie dane swojego producenta: produktów, części, kompletów, cen i kont innych producentów nie widzi. Konto bez roli nie widzi żadnych danych.
+  - Dostęp: logowanie hasłem i kodem z aplikacji uwierzytelniającej (MFA). Konta zaprasza administrator PartPark w panelu Supabase, a role nadaje w aplikacji. Klient widzi wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. To decyzja właściciela PartPark z 2026-12-06; zastępuje decyzję z 2026-12-05, według której klient widział tylko produkty wskazane mu przez administratora. Klient nie widzi ekranów sBoM Studio ani modułu administratora. Właściciel produktu widzi wyłącznie dane swojego producenta: produktów, części, kompletów, cen i kont innych producentów nie widzi. Konto bez roli nie widzi żadnych danych. Konto może mieć kilka ról naraz (decyzja właściciela PartPark z 2026-12-07): uprawnienia ról się sumują, a perspektywę konto wybiera przełącznikiem w nagłówku. Konto z rolami Klient i Producent widzi więc w katalogu opublikowane produkty wszystkich producentów, tak jak każdy klient, a w sBoM Studio pracuje tylko na modelach swojego producenta.
   - Pierwsze hasło: nowy użytkownik dostaje e-mailem jednorazowy link zaproszenia i sam ustawia hasło, co najmniej 12 znaków. Hasło nie jest wysyłane pocztą. Ta decyzja właściciela PartPark z 2026-12-05 zastępuje wcześniejszą, o haśle w wiadomości.
   - Utrata dostępu: hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark. Ekran logowania podaje adres, pod który użytkownik ma napisać.
   - Drugi składnik: w pierwszym wydaniu jest nim aplikacja uwierzytelniająca, np. Google Authenticator. Ustawienia MFA w module administratora (N8) dodają wybór: kod na e-mail, kod SMS albo aplikacja uwierzytelniająca.
@@ -56,7 +56,7 @@ Must-have to funkcje, bez których klient nie przejdzie głównej ścieżki z se
 | M9 sBoM Studio: zatwierdzanie części, indeks, cena poglądowa, komplet, indeksy dopisywane ręcznie (S2) | N9 Instrukcje wymiany dla zaznaczonych części (ekran „Instrukcje” z prototypu); tabela instrukcji i instrukcje dla rowerów są w bazie od 2026-12-06, ekranu jeszcze nie ma | Zaproszenia i odbieranie dostępu przez administratora producenta — konta zakłada administrator PartPark |
 | M10 sBoM Studio: publikacja wersji sBoM z cenami; część bez indeksu albo bez ceny blokuje publikację (S3) | N10 Własny serwer pocztowy producenta konfigurowany w module administratora | Dziennik zdarzeń — nie ma go w briefie |
 | M11 Moduł administratora: adres BOK | N11 Zapraszanie kont, domyślne dane firmy i rola administratora producenta na ekranie „Konta i role” (w MVP w panelu Supabase) | Limit miesięczny, licznik zużycia i test połączenia API Claude; propozycje części i kompletów od Claude dla modelu ze STEP — nie ma ich w briefie |
-| M12 Konta i role: administrator PartPark zaprasza konta i wpisuje domyślne dane firmy w panelu Supabase, a rolę Klient albo Producent nadaje w aplikacji, na ekranie „Konta i role”; nowy użytkownik dostaje e-mailem jednorazowy link i sam ustawia hasło | — | Logowanie kontem firmowym (SSO) — nie ma go w briefie |
+| M12 Konta i role: administrator PartPark zaprasza konta i wpisuje domyślne dane firmy w panelu Supabase, a role Klient i Producent nadaje w aplikacji, na ekranie „Konta i role”; konto może mieć kilka ról i wybiera perspektywę w nagłówku; nowy użytkownik dostaje e-mailem jednorazowy link i sam ustawia hasło | — | Logowanie kontem firmowym (SSO) — nie ma go w briefie |
 | — | — | Samodzielny reset hasła i kody zapasowe do MFA — nie ma ich w briefie; reset wykonuje administrator PartPark |
 | — | — | Oznaczenie „cena na zapytanie” dla części bez ceny — nie ma go w briefie; część bez ceny blokuje publikację |
 | — | — | Edytor mapowania pól ERP, pobieranie z ERP według harmonogramu, przekazanie zapytania do ERP — brief mówi tylko o indeksach i cenach |
@@ -80,7 +80,7 @@ Ekrany, które przygotowują dane dla głównej ścieżki (must-have):
 2. S2 Przegląd — zatwierdza części, ustawia indeks, cenę poglądową i komplet.
 3. S3 Publikacja — klika „Opublikuj sBoM vN”.
 4. Moduł administratora, sekcja „Poczta” — administrator producenta wpisuje adres BOK.
-5. Konta i role — administrator PartPark zaprasza konto w panelu Supabase. Konto pojawia się w aplikacji na ekranie „Administracja platformy”, w części „Konta i role”, bez roli. Administrator wybiera mu rolę z listy (Bez roli, Klient, Producent), przy roli Producent wybiera producenta, i klika „Zapisz”. Na tym samym ekranie widzi liczbę kont według ról i wszystkie produkty.
+5. Konta i role — administrator PartPark zaprasza konto w panelu Supabase. Konto pojawia się w aplikacji na ekranie „Administracja platformy”, w części „Konta i role”, bez roli. Administrator zaznacza mu role (Klient, Producent), przy roli Producent wybiera producenta, i klika „Zapisz”. Na tym samym ekranie widzi liczbę kont według ról i wszystkie produkty.
 
 Ekrany funkcji nice-to-have, budowane po głównej ścieżce: S4 Cennik, „Instrukcje”, zapraszanie kont z aplikacji (N11) oraz sekcje „Claude AI”, „Integracja z ERP”, ustawienia MFA i własny serwer pocztowy w module administratora.
 
@@ -94,7 +94,7 @@ Z prototypu zachowuję:
 
 Zmieniam względem prototypu (źródło zmian: brief, część 6, z ustaleniami właściciela z 22.11; zmiana wynikająca z uwagi osób testujących ma dopisek):
 
-- przełącznik perspektywy w nagłówku zastępuje logowanie z MFA; rola konta decyduje, które ekrany widać;
+- przełącznik perspektywy w nagłówku nie udaje już logowania: o ekranach decydują role konta po logowaniu z MFA, a przełącznik widzi tylko konto, które ma kilka ról;
 - zapytanie wychodzi e-mailem z konta pocztowego platformy, a nie kończy się na podglądzie plików (dotyczy: Ewa, Cezary);
 - dane fikcyjne zapisane w pliku zastępują modele i ceny opublikowane przez producentów;
 - katalog pokazuje klientowi wszystkie opublikowane produkty, a właściciel produktu widzi w sBoM Studio tylko modele swojego producenta;
@@ -250,7 +250,22 @@ Jako administrator PartPark chcę nadawać kontom role, żeby klient widział ka
 - K4 Zapraszam nowego użytkownika → dostaje e-mail z jednorazowym linkiem, sam ustawia hasło i dodaje aplikację uwierzytelniającą, a na liście kont pojawia się bez roli.  
   Sprawdzam: zapraszam konto z adresem testowej skrzynki i klikam link z wiadomości; zaliczone, gdy widzę ekran „Ustaw hasło”, po zapisaniu hasła kod QR z US1, a po zalogowaniu ekran „Konto bez nadanej roli”.
 
-Lista wyboru roli ma trzy pozycje: Bez roli, Klient, Producent. Roli administratora PartPark nie da się w aplikacji nadać ani zdjąć, a administrator nie zmienia własnego konta. Pilnują tego reguły dostępu w bazie, a nie sam ekran. Rolę administratora PartPark i rolę administratora producenta (US10) nadaje się w panelu Supabase. Zaproszenie wychodzi z panelu Supabase, z wbudowanej poczty (sekcja 6, punkt 8); zapraszanie z aplikacji to funkcja N11.
+Role konta to dwa pola wyboru: Klient i Producent. Konto bez zaznaczonej roli jest „Bez roli”. Roli administratora PartPark nie da się w aplikacji nadać ani zdjąć: aplikacja nie ma prawa zapisu do tej cechy konta. Role Klient i Producent administrator może zmienić na każdym koncie, także na swoim. Pilnuje tego baza, a nie sam ekran. Rolę administratora PartPark i rolę administratora producenta (US10) nadaje się w panelu Supabase. Zaproszenie wychodzi z panelu Supabase, z wbudowanej poczty (sekcja 6, punkt 8); zapraszanie z aplikacji to funkcja N11.
+
+### US12 · Kilka ról na jednym koncie (M12)
+
+Jako użytkownik z kilkoma rolami chcę zmieniać perspektywę bez wylogowania, żeby jednym kontem wskazać część jako klient i przygotować sBoM jako właściciel produktu.
+
+- K1 Moje konto ma role Producent (Producent D) i Klient → po zalogowaniu widzę sBoM Studio, a w nagłówku przełącznik z pozycjami „Producent · sBoM Studio” i „Klient”.  
+  Sprawdzam: administrator zaznacza kontu obie role, a ja loguję się tym kontem; zaliczone, gdy repozytorium pokazuje tylko pompę Producenta D, a przełącznik ma dwie pozycje.
+- K2 Klikam „Klient” w przełączniku → widzę katalog wszystkich opublikowanych produktów, bez szkiców mojego producenta; po odświeżeniu strony zostaję w tej perspektywie.  
+  Sprawdzam: na danych pilotażu i danych przykładowych klikam „Klient”, potem odświeżam stronę; zaliczone, gdy za każdym razem widzę 7 kart.
+- K3 Administrator zaznacza na własnym koncie rolę „Klient” i klika „Zapisz” → zostaje administratorem, a w nagłówku od razu widzi przełącznik „Administrator” i „Klient”.  
+  Sprawdzam: zapisuję rolę na swoim koncie i klikam „Klient”; zaliczone, gdy widzę katalog, a po kliknięciu „Administrator” wracam na ekran „Administracja platformy”.
+- K4 Moje konto ma jedną rolę → nie widzę przełącznika.  
+  Sprawdzam: loguję się kontem z samą rolą Klient; zaliczone, gdy w nagłówku jest napis „Klient” i nie ma przełącznika.
+
+Perspektywy otwierają się w kolejności: Administrator, Producent, Klient. Role sumują uprawnienia w bazie, a perspektywa wybiera ekran: sBoM Studio pyta tylko o modele swojego producenta, a katalog tylko o produkty opublikowane.
 
 ## 6. Kierunek budowy
 
@@ -261,6 +276,7 @@ Lista wyboru roli ma trzy pozycje: Bez roli, Klient, Producent. Roli administrat
   - Drugi krok jest zbudowany 2026-12-06: ścieżka klienta do kroku „Części” (US2, US3, US4 bez zapytania) oraz ekran „Konta i role” (US11). Tabele i reguły dostępu są wykonane w projekcie Supabase tego samego dnia. Strona pokazuje oba ekrany od wdrożenia z gałęzi `main` 2026-12-07; dzień wcześniej wyczerpał się dzienny limit wdrożeń planu darmowego Vercel.
   - Trzeci krok jest zbudowany 2026-12-06: sBoM Studio dla właściciela produktu, ekrany Repozytorium, Przegląd i Publikacja (US7 K1, US8, US9) dla modeli, które są już w bazie. Właściciel produktu pracuje na wersji roboczej, której klient nie widzi; do katalogu klientów zmiany przenosi dopiero publikacja.
   - Czwarty krok jest zbudowany 2026-12-06: nowy produkt z pliku STEP (US7 K2–K4) i ekran „Cennik” (N4). Cennik pokazuje wszystkie indeksy producenta: części zamienne i indeksy serwisowe. Nową cenę właściciel produktu wpisuje w wierszu albo wczytuje z pliku CSV; wiersze pliku z nieznanym indeksem albo błędną ceną trafiają na listę do sprawdzenia. Klient widzi nowe ceny dopiero po „Opublikuj cennik vN”. Każda publikacja zapisuje wersję cennika i zmiany cen, z których powstają trend i historia indeksu. Wdrożone 2026-12-07 razem z trzecim krokiem.
+  - Piąty krok jest zbudowany 2026-12-07: kilka ról na jednym koncie (US12). Role konta to trzy niezależne cechy profilu: administrator, klient i przypisany producent. Reguły dostępu sumują uprawnienia ról, a aplikacja pokazuje przełącznik perspektywy kontu, które ma więcej niż jedną rolę.
   - Kod aplikacji powstaje w repozytorium `Ynteres/PartPark`, w nowym katalogu obok `prototype/`.
   - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB, model do 500 elementów. Plik nie wychodzi poza komputer właściciela produktu: do bazy trafiają siatki i nazwy elementów. Import jest sprawdzony na pliku testowym z repozytorium (8 elementów, 91 KB). Próba na plikach STEP, które właściciel PartPark ma lokalnie, jest jeszcze do wykonania (punkt 4 listy „Do sprawdzenia”).
   - Role Klient i Producent, razem z przypisaniem producenta, administrator PartPark nadaje w aplikacji. Zaproszenia, role administratorów, domyślne dane firmy oraz reset hasła i MFA obsługuje w panelu Supabase.
