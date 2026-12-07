@@ -4,16 +4,14 @@ import { supabase } from '../lib/supabase'
 import { Alert, ProductList } from '../ui'
 import type { ProductRow } from '../ui'
 
-type Role = 'klient' | 'producent' | 'administrator'
-/** Wartość listy „Rola”: pusty napis oznacza konto bez roli. Administratora tu nie ma. */
-type Choice = '' | 'klient' | 'producent'
-type Account = { user_id: string; email: string | null; role: Role | null; producer_id: string | null }
+type Account = { user_id: string; email: string | null; is_administrator: boolean; is_client: boolean; producer_id: string | null }
 type Producer = { id: string; name: string }
 type Data = { accounts: Account[]; producers: Producer[]; products: ProductRow[] }
 
-const ACCOUNT_COLUMNS = 'user_id, email, role, producer_id'
+const ACCOUNT_COLUMNS = 'user_id, email, is_administrator, is_client, producer_id'
+const noRole = (a: Account) => !a.is_administrator && !a.is_client && !a.producer_id
 // Na górze konta, które czekają na rolę, na dole administratorzy.
-const ORDER: Record<string, number> = { '': 0, klient: 1, producent: 1, administrator: 2 }
+const order = (a: Account) => (noRole(a) ? 0 : a.is_administrator ? 2 : 1)
 
 async function load(): Promise<Data> {
   const [accounts, producers, products] = await Promise.all([
@@ -26,19 +24,21 @@ async function load(): Promise<Data> {
   if (products.error) throw products.error
   const sorted = (accounts.data as Account[])
     .map((a, i) => ({ a, i }))
-    .sort((x, y) => ORDER[x.a.role ?? ''] - ORDER[y.a.role ?? ''] || x.i - y.i)
+    .sort((x, y) => order(x.a) - order(y.a) || x.i - y.i)
     .map((x) => x.a)
   return { accounts: sorted, producers: producers.data, products: products.data as unknown as ProductRow[] }
 }
 
-function roleLabel(account: Account, producers: Producer[]): string {
-  if (account.role === 'administrator') return 'Administrator platformy'
-  if (account.role === 'klient') return 'Klient'
-  if (account.role === 'producent') {
+/** Role konta jako podpisy pigułek. Konto może mieć kilka ról naraz. */
+function roleLabels(account: Account, producers: Producer[]): string[] {
+  const labels: string[] = []
+  if (account.is_administrator) labels.push('Administrator platformy')
+  if (account.producer_id) {
     const producer = producers.find((p) => p.id === account.producer_id)
-    return producer ? `Producent · ${producer.name}` : 'Producent'
+    labels.push(producer ? `Producent · ${producer.name}` : 'Producent')
   }
-  return 'Bez roli'
+  if (account.is_client) labels.push('Klient')
+  return labels
 }
 
 function AccountRow({
@@ -52,16 +52,18 @@ function AccountRow({
   own: boolean
   onSaved: (account: Account) => void
 }) {
-  const [role, setRole] = useState<Choice>(account.role === 'klient' || account.role === 'producent' ? account.role : '')
+  const [client, setClient] = useState(account.is_client)
+  const [producer, setProducer] = useState(account.producer_id !== null)
   const [producerId, setProducerId] = useState(account.producer_id ?? '')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const name = account.email ?? account.user_id
-  const next = { role: role || null, producer_id: role === 'producent' ? producerId || null : null }
-  const changed = next.role !== account.role || next.producer_id !== account.producer_id
-  const complete = role !== 'producent' || producerId !== ''
+  const labels = roleLabels(account, producers)
+  const next = { is_client: client, producer_id: producer ? producerId || null : null }
+  const changed = next.is_client !== account.is_client || next.producer_id !== account.producer_id
+  const complete = !producer || producerId !== ''
 
   async function save() {
     setBusy(true)
@@ -82,61 +84,78 @@ function AccountRow({
     <li>
       <div className="acc-id">
         <b title={name}>{name}</b>
-        <span className={account.role ? 'tag ok' : 'tag'}>{roleLabel(account, producers)}</span>
-      </div>
-      {account.role === 'administrator' ? (
-        <p className="acc-note">
-          {own ? 'To Twoje konto. ' : ''}Roli administratora nie zmienisz w aplikacji.
-        </p>
-      ) : (
-        <>
-          <div className="field acc-role">
-            <label htmlFor={`rola-${account.user_id}`}>Rola</label>
-            <select
-              id={`rola-${account.user_id}`}
-              aria-label={`Rola konta ${name}`}
-              value={role}
-              disabled={busy}
-              onChange={(e) => {
-                setRole(e.target.value as Choice)
-                setSaved(false)
-              }}
-            >
-              <option value="">Bez roli</option>
-              <option value="klient">Klient</option>
-              <option value="producent" disabled={!producers.length}>
-                Producent
-              </option>
-            </select>
-          </div>
-          {role === 'producent' && (
-            <div className="field acc-prod">
-              <label htmlFor={`producent-${account.user_id}`}>Producent</label>
-              <select
-                id={`producent-${account.user_id}`}
-                aria-label={`Producent konta ${name}`}
-                value={producerId}
-                disabled={busy}
-                onChange={(e) => {
-                  setProducerId(e.target.value)
-                  setSaved(false)
-                }}
-              >
-                <option value="" disabled>
-                  Wybierz producenta
-                </option>
-                {producers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <span className="acc-tags">
+          {labels.length ? (
+            labels.map((l) => (
+              <span key={l} className="tag ok">
+                {l}
+              </span>
+            ))
+          ) : (
+            <span className="tag">Bez roli</span>
           )}
-          <button type="button" className="secondary sm acc-save" disabled={busy || !changed || !complete} onClick={save}>
-            {busy ? 'Zapisuję…' : 'Zapisz'}
-          </button>
-        </>
+        </span>
+      </div>
+      <fieldset className="acc-roles" disabled={busy}>
+        <legend>Role konta</legend>
+        <label>
+          <input
+            type="checkbox"
+            aria-label={`Klient: konto ${name}`}
+            checked={client}
+            onChange={(e) => {
+              setClient(e.target.checked)
+              setSaved(false)
+            }}
+          />
+          Klient
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            aria-label={`Producent: konto ${name}`}
+            checked={producer}
+            disabled={!producers.length}
+            onChange={(e) => {
+              setProducer(e.target.checked)
+              setSaved(false)
+            }}
+          />
+          Producent
+        </label>
+      </fieldset>
+      {producer && (
+        <div className="field acc-prod">
+          <label htmlFor={`producent-${account.user_id}`}>Producent</label>
+          <select
+            id={`producent-${account.user_id}`}
+            aria-label={`Producent konta ${name}`}
+            value={producerId}
+            disabled={busy}
+            onChange={(e) => {
+              setProducerId(e.target.value)
+              setSaved(false)
+            }}
+          >
+            <option value="" disabled>
+              Wybierz producenta
+            </option>
+            {producers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <button type="button" className="secondary sm acc-save" disabled={busy || !changed || !complete} onClick={save}>
+        {busy ? 'Zapisuję…' : 'Zapisz'}
+      </button>
+      {account.is_administrator && (
+        <p className="acc-note">
+          {own ? 'To Twoje konto. ' : ''}Roli administratora nie zmienisz w aplikacji. Role Klient i Producent możesz
+          temu kontu dopisać.
+        </p>
       )}
       {saved && !changed && (
         <p className="acc-msg acc-ok" role="status">
@@ -153,7 +172,7 @@ function AccountRow({
 }
 
 /** Panel administratora PartPark: role kont i stan platformy. O tym, co wolno zapisać, decyduje baza. */
-export function Admin({ userId }: { userId: string }) {
+export function Admin({ userId, onOwnRolesChanged }: { userId: string; onOwnRolesChanged: () => void }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -171,39 +190,43 @@ export function Admin({ userId }: { userId: string }) {
   if (error) return <Alert>{error}</Alert>
   if (!data) return <p className="empty">Wczytuję…</p>
 
-  const count = (role: Role | null) => data.accounts.filter((a) => a.role === role).length
-  const replace = (account: Account) =>
+  const count = (is: (a: Account) => boolean) => data.accounts.filter(is).length
+  const replace = (account: Account) => {
     setData((d) => d && { ...d, accounts: d.accounts.map((a) => (a.user_id === account.user_id ? account : a)) })
+    // Zmiana ról własnego konta: nagłówek ma od razu pokazać albo schować przełącznik perspektywy.
+    if (account.user_id === userId) onOwnRolesChanged()
+  }
 
   return (
     <section>
       <h1>Administracja platformy</h1>
       <p className="lead">
-        Nadajesz tu rolę każdemu kontu: Klient albo Producent. Nowe konto zapraszasz w panelu Supabase. Po zaproszeniu
-        pojawia się na tej liście bez roli.
+        Nadajesz tu kontom role Klient i Producent. Konto może mieć kilka ról naraz. Nowe konto zapraszasz w panelu
+        Supabase. Po zaproszeniu pojawia się na tej liście bez roli.
       </p>
       <dl className="tiles">
         <div>
           <dt>Klienci</dt>
-          <dd>{count('klient')}</dd>
+          <dd>{count((a) => a.is_client)}</dd>
         </div>
         <div>
           <dt>Producenci (konta)</dt>
-          <dd>{count('producent')}</dd>
+          <dd>{count((a) => a.producer_id !== null)}</dd>
         </div>
         <div>
           <dt>Administratorzy</dt>
-          <dd>{count('administrator')}</dd>
+          <dd>{count((a) => a.is_administrator)}</dd>
         </div>
         <div>
           <dt>Bez roli</dt>
-          <dd>{count(null)}</dd>
+          <dd>{count(noRole)}</dd>
         </div>
       </dl>
       <h2>Konta i role</h2>
       <p className="lead">
-        Klient widzi wszystkie opublikowane produkty. Producent widzi tylko produkty i dane swojego producenta. Konto bez
-        roli nie widzi żadnych danych.
+        Klient widzi wszystkie opublikowane produkty. Producent widzi tylko produkty i dane swojego producenta. Konto z
+        kilkoma rolami widzi to, na co pozwala każda z nich, i wybiera perspektywę w nagłówku. Konto bez roli nie widzi
+        żadnych danych.
       </p>
       <ul className="accounts">
         {data.accounts.map((a) => (

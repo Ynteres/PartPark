@@ -141,7 +141,7 @@ export function Client() {
         <main className="stage">
           <section>
             <h1>Katalog</h1>
-            <p className="lead">Widzisz produkty, do których administrator PartPark nadał Ci dostęp.</p>
+            <p className="lead">Widzisz wszystkie produkty z opublikowaną wersją sBoM.</p>
             <Alert>{error}</Alert>
             {!products && !error && <p className="empty">Wczytuję…</p>}
             {products && !products.length && (

@@ -10,7 +10,7 @@ const money = (n: number | null) => (n === null ? 'brak' : `ok. ${zl(n)}`)
 const tagClass = (t: Trend) => (t.kind === 'up' ? 'tag up' : t.kind === 'down' ? 'tag ok' : 'tag')
 
 /** S4 Cennik: ceny poglądowe wszystkich indeksów producenta. Zmiany trafiają do klientów po „Opublikuj cennik”. */
-export function Prices({ onBack }: { onBack: () => void }) {
+export function Prices({ producerId, onBack }: { producerId: string; onBack: () => void }) {
   const [data, setData] = useState<PriceData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -21,14 +21,14 @@ export function Prices({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     let current = true
-    loadPrices().then(
+    loadPrices(producerId).then(
       (d) => current && setData(d),
       () => current && setError(MSG.dataFailed),
     )
     return () => {
       current = false
     }
-  }, [])
+  }, [producerId])
 
   const rows = (data?.rows ?? []).map((r) => {
     const text = edits[r.code] ?? ''
@@ -67,7 +67,7 @@ export function Prices({ onBack }: { onBack: () => void }) {
     setError(null)
     try {
       const v = await publishPrices(changes.map((x) => ({ code: x.r.code, price_net: x.next as number })))
-      setData(await loadPrices())
+      setData(await loadPrices(producerId))
       setEdits({})
       setProblems([])
       setDone(`Opublikowano cennik v${v}.`)

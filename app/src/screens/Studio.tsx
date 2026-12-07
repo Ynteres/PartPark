@@ -225,7 +225,7 @@ function Editor({
 }
 
 /** sBoM Studio właściciela produktu: Repozytorium → Przegląd → Publikacja → Cennik. */
-export function Studio() {
+export function Studio({ producerId }: { producerId: string }) {
   const [rows, setRows] = useState<RepoRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [step, setStep] = useState<Step>('repo')
@@ -241,14 +241,14 @@ export function Studio() {
 
   useEffect(() => {
     let current = true
-    loadRepository().then(
+    loadRepository(producerId).then(
       (r) => current && setRows(r),
       () => current && setError(MSG.dataFailed),
     )
     return () => {
       current = false
     }
-  }, [])
+  }, [producerId])
 
   // Wersja robocza zapisuje się sama, chwilę po ostatniej zmianie.
   useEffect(() => {
@@ -291,7 +291,7 @@ export function Studio() {
   // Po imporcie: odśwież repozytorium i otwórz nowy szkic w przeglądzie.
   async function imported(productId: string) {
     try {
-      const repo = await loadRepository()
+      const repo = await loadRepository(producerId)
       setRows(repo)
       const row = repo.find((r) => r.product.id === productId)
       if (row) await open(row.product)
@@ -306,7 +306,7 @@ export function Studio() {
       await deleteDraftModel(productId)
       if (ws?.product.id === productId) setWs(null)
       setRemoving(null)
-      setRows(await loadRepository())
+      setRows(await loadRepository(producerId))
     } catch {
       setError('Nie udało się usunąć szkicu. Odśwież stronę i spróbuj ponownie.')
     }
@@ -327,7 +327,7 @@ export function Studio() {
       dirty.current = false
       await saveDraft(ws.product.id, ws.changes)
       const v = await publish(ws.product.id)
-      const repo = await loadRepository()
+      const repo = await loadRepository(producerId)
       const product = repo.find((r) => r.product.id === ws.product.id)?.product ?? ws.product
       setRows(repo)
       setWs(await loadWorkspace(product))
@@ -442,7 +442,7 @@ export function Studio() {
         </main>
       )}
 
-      {step === 'prices' && <Prices onBack={() => setStep('repo')} />}
+      {step === 'prices' && <Prices producerId={producerId} onBack={() => setStep('repo')} />}
 
       {step === 'review' && ws && model && (
         <main className="config" data-pane={pane}>
