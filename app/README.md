@@ -8,8 +8,9 @@ Zbudowane są cztery kroki aplikacji MVP: logowanie z drugim składnikiem dla tr
 | Producent (właściciel produktu) | sBoM Studio: repozytorium swoich modeli, przegląd części (nazwa, indeks, cena poglądowa, komplet, zatwierdzenie jako część zamienna) i publikacja wersji sBoM, nowy produkt z pliku STEP oraz cennik z importem CSV, trendem i historią cen. Produktów, części, cen i kont innych producentów nie widzi i nie zmieni |
 | Administrator platformy | Administracja platformy: lista kont z nadawaniem ról Klient i Producent, liczba kont według ról i wszystkie produkty |
 | Konto bez roli | Informację „Konto bez nadanej roli” i żadnych danych |
+| Konto z kilkoma rolami | Pierwszą perspektywę z kolejności Administrator, Producent, Klient oraz przełącznik perspektywy w nagłówku. Każda perspektywa to ekran jednej roli z tej tabeli |
 
-Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd [DESIGN.md](../DESIGN.md), sekcje 6.14 i 6.15.
+Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M8–M10, M12, US1–US4, US7–US9, US11, US12), a wygląd [DESIGN.md](../DESIGN.md), sekcje 6.12 i 6.14–6.16.
 
 **Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy opublikowane produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
 
@@ -24,8 +25,9 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 - **Do katalogu klientów prowadzi jedna droga: publikacja.** Aplikacja nie ma prawa zapisu do części, kompletów, produktów ani cenników. Zmiany producenta leżą w wersji roboczej, której klient nie widzi. Funkcja `publish_sbom` przenosi je do katalogu, podnosi numer wersji i sama sprawdza, czy wywołuje ją producent tego produktu z drugim składnikiem. Część zamienna bez indeksu albo bez ceny zatrzymuje publikację w bazie, nie tylko na ekranie.
 - **Ceny i nowe produkty też zmieniają tylko funkcje bazy.** `publish_prices` przyjmuje ceny wyłącznie dla indeksów producenta zalogowanego konta, zapisuje wersję cennika i każdą zmianę ceny. `import_model` zakłada produkt jako szkic bez wersji sBoM, którego klient nie widzi; `import_parts` dopisuje elementy tylko do własnego szkicu i pilnuje limitów (500 elementów, wielkość siatki); `delete_draft_model` usuwa tylko własny szkic, nigdy opublikowany produkt. Każda z tych funkcji sama sprawdza producenta i drugi składnik.
 - **Plik STEP nie opuszcza komputera producenta.** Na model zamienia go przeglądarka (Open CASCADE w WebAssembly, biblioteka `occt-import-js`). Do bazy trafiają siatki i nazwy elementów. Biblioteka i Open CASCADE mają licencję LGPL-2.1; zbudowana aplikacja podaje teksty obu licencji pod adresem `/licenses/`.
-- **Rola jest w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
-- **Role nadaje administrator, a granic pilnuje baza.** Reguła dostępu pozwala administratorowi z drugim składnikiem ustawić innemu kontu rolę Klient, Producent albo brak roli. Nie pozwala nadać ani zdjąć roli administratora, zmienić własnego konta ani zmienić w profilu czegokolwiek poza rolą i producentem. Baza zapisuje, kto i kiedy ostatnio zmienił rolę.
+- **Role są w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. To trzy niezależne cechy konta: administrator (`is_administrator`), klient (`is_client`) i przypisany producent (`producer_id`). Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
+- **Konto może mieć kilka ról, a ich uprawnienia się sumują.** Baza pokazuje kontu to, na co pozwala każda z jego ról; konto z rolami Klient i Producent widzi opublikowane produkty wszystkich producentów. Perspektywa w nagłówku wybiera tylko ekran. Dlatego sBoM Studio i cennik pytają wprost o dane swojego producenta, a katalog klienta o produkty opublikowane: bez tego konto z kilkoma rolami zobaczyłoby w repozytorium cudze modele, a w katalogu własne szkice. Zapisy i tak rozstrzyga baza: wersję roboczą, publikację i ceny przyjmuje tylko dla producenta konta.
+- **Role nadaje administrator, a granic pilnuje baza.** Reguła dostępu pozwala administratorowi z drugim składnikiem zmienić role Klient i Producent na każdym koncie, także swoim. Roli administratora nie nada i nie zdejmie nikt przez aplikację: zalogowany użytkownik ma prawo zapisu tylko do kolumn `is_client` i `producer_id`, więc odmowa zapada, zanim baza sprawdzi reguły. Baza zapisuje, kto i kiedy ostatnio zmienił role.
 - **Nie ma rejestracji ani samodzielnego resetu hasła.** Konta zakłada administrator PartPark zaproszeniem w panelu Supabase. Każde nowe konto dostaje od razu profil bez roli. Nowy użytkownik dostaje jednorazowy link i sam ustawia hasło (co najmniej 12 znaków). Hasło nigdy nie idzie pocztą.
 - **Ekran nie zdradza, czy konto istnieje.** Zły e-mail i złe hasło dają ten sam komunikat.
 - **Sesja żyje w jednej karcie** (`sessionStorage`) i znika po jej zamknięciu. Po 30 minutach bezczynności aplikacja wylogowuje.
@@ -55,6 +57,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M12, US1–US4, US11), a wygląd 
 | `tests/seed-rowery.test.mjs` | Testy danych rowerów i tabeli instrukcji |
 | `tests/studio.test.mjs` | Testy sBoM Studio w bazie: wersja robocza, publikacja, dopisywanie indeksów |
 | `tests/cennik-import.test.mjs` | Testy cennika i importu w bazie: publikacja cen, historia, odmowy, szkic, publikacja wersji 1, usunięcie szkicu |
+| `tests/kilka-rol-przejscie.test.mjs` | Test przejścia z jednej roli na kilka: baza z kontami w starym układzie, migracja, okres, w którym starsza wersja strony nadal czyta jedną rolę, i migracja porządkowa |
 | `tests/fixtures/wozek-platformowy.step` | Plik STEP do testów importu: fikcyjny wózek platformowy z 8 elementów, wygenerowany programem (CadQuery) |
 | `../supabase/config.jsonc` | Ustawienia logowania dla pracy lokalnej, wzór dla projektu w chmurze |
 
@@ -72,7 +75,7 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 45 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio, 6 cennika i importu
+npm run test:rls   # 48 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio, 6 cennika i importu, 3 przejścia na kilka ról
 npm run test:e2e   # 17 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
@@ -144,7 +147,8 @@ insert into public.producers (name) values ('NAZWA');
 
 ### Panel administratora: co jest, a czego jeszcze nie ma
 
-- **Jest:** lista kont z adresem e-mail i obecną rolą, nadanie roli Klient albo Producent (z wyborem producenta), zdjęcie roli, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania.
+- **Jest:** lista kont z adresem e-mail i obecnymi rolami, pola wyboru Klient i Producent (z wyborem producenta) na każdym koncie, także na koncie administratora i własnym, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania. Konto z kilkoma rolami jest liczone w każdym kaflu swojej roli.
+- **Kilka ról (2026-12-07):** migracja `…_kilka_rol_na_koncie.sql` zamienia jedną kolumnę `role` na cechy konta i zostawia `role` jako wartość pochodną, żeby wdrożona wcześniej strona działała do wdrożenia nowej. Migracja `…_kilka_rol_porzadki.sql` usuwa `role`; wykonuje się ją dopiero, gdy strona jest w nowej wersji.
 - **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
 - **Zostało w bazie:** tabela `client_product_access` z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła z niej nie korzysta.
 

@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "npm run test:rls && npm run test:e2e",
-    "test:rls": "node --test tests/rls.test.mjs tests/seed-rowery.test.mjs tests/studio.test.mjs tests/cennik-import.test.mjs",
+    "test:rls": "node --test tests/rls.test.mjs tests/seed-rowery.test.mjs tests/studio.test.mjs tests/cennik-import.test.mjs tests/kilka-rol-przejscie.test.mjs",
     "test:e2e": "node tests/e2e.mjs"
   },
   "dependencies": {
