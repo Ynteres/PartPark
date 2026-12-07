@@ -103,4 +103,5 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Klient widzi wszystkie opublikowane produkty. Zastępuje to ustalenia z 2026-11-22 i 2026-12-05, według których klient widział tylko wskazane produkty, oraz wniosek o dostęp do produktów kolejnego producenta.
 - Producent widzi wyłącznie swoje produkty i ich dane. Produktów i danych pozostałych producentów nie widzi.
 - sBoM Studio dostaje ekran „Cennik” oraz dodawanie nowego produktu z importem pliku STEP.
+- Jedno konto może mieć kilka ról i wybiera perspektywę po zalogowaniu (ustalenie z 2026-12-07). Zastępuje to zasadę „jedno konto, jedna rola”.
 - Baza dostaje dane przykładowe z kategorii „Rowery”: górski, szosowy, turystyczny i dziecięcy, z sBoM, cenami, kompletami i instrukcjami naprawczymi. Inspiracją mogą być katalogi sklepów rowerowych; dane w bazie są fikcyjne i nie powtarzają niczyich produktów ani cen.
