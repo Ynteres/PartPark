@@ -58,10 +58,15 @@ type ProductRow = {
   producers: { name: string } | null
 }
 
+/**
+ * Katalog klienta: tylko produkty z opublikowaną wersją sBoM. Konto może mieć też rolę producenta albo administratora
+ * i widzieć przez nią szkice, więc katalog pyta wprost o produkty opublikowane.
+ */
 export async function loadProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
     .select('id, code, name, sbom_version, sbom_published_on, producers(name)')
+    .not('sbom_version', 'is', null)
     .order('name')
   if (error) throw error
   return (data as unknown as ProductRow[]).map((p) => ({

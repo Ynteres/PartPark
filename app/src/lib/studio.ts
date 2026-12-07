@@ -35,10 +35,14 @@ type ProductRow = {
   producers: { name: string } | null
 }
 
-/** Modele producenta. Baza zwraca kontu producenta tylko produkty i wersje robocze jego producenta. */
-export async function loadRepository(): Promise<RepoRow[]> {
+/**
+ * Modele producenta. Konto może mieć też inne role (klient, administrator) i widzieć przez nie cudze produkty,
+ * więc repozytorium pyta wprost o produkty swojego producenta. Wersje robocze baza zwraca tylko własne.
+ */
+export async function loadRepository(producerId: string): Promise<RepoRow[]> {
   const [products, parts, drafts] = await Promise.all([
-    supabase.from('products').select('id, code, name, producer_id, sbom_version, sbom_published_on, producers(name)').order('name'),
+    supabase.from('products').select('id, code, name, producer_id, sbom_version, sbom_published_on, producers(name)').eq('producer_id', producerId).order('name'),
+    // Elementy cudzych produktów (widoczne przez inną rolę konta) odpadają niżej, przy dopasowaniu do produktu.
     supabase.from('parts').select('product_id, is_spare'),
     supabase.from('sbom_drafts').select('product_id, changes'),
   ])

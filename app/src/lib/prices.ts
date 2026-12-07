@@ -14,11 +14,14 @@ export function parsePrice(text: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined
 }
 
-/** Cennik producenta. Baza zwraca kontu producenta tylko jego części, indeksy i historię cen. */
-export async function loadPrices(): Promise<PriceData> {
+/**
+ * Cennik producenta. Konto może mieć też inne role i widzieć przez nie cudze części, więc cennik pyta wprost
+ * o części i indeksy swojego producenta. Wersje cennika i historię cen baza zwraca tylko własne.
+ */
+export async function loadPrices(producerId: string): Promise<PriceData> {
   const [parts, services, lists, changes] = await Promise.all([
-    supabase.from('parts').select('index_code, name, price_net, products(name)').eq('is_spare', true).order('index_code'),
-    supabase.from('service_items').select('code, name, price_net').order('code'),
+    supabase.from('parts').select('index_code, name, price_net, products!inner(name, producer_id)').eq('is_spare', true).eq('products.producer_id', producerId).order('index_code'),
+    supabase.from('service_items').select('code, name, price_net').eq('producer_id', producerId).order('code'),
     supabase.from('price_lists').select('id, version, published_on').order('version'),
     supabase.from('price_changes').select('price_list_id, code, old_price, new_price'),
   ])
