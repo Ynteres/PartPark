@@ -105,7 +105,7 @@ Kroki 1 i 2 są wykonane (2026-12-06). Zostają tu jako opis, jak odtworzyć śr
 |---|---|
 | Aplikacja | https://partpark-app.vercel.app. Projekt Vercel `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, Root Directory `app`, gałąź `main`. Każda zmiana na `main` wdraża się sama |
 | Baza | Projekt Supabase `partpark` w organizacji PartPark, region Central EU (Frankfurt, `eu-central-1`), plan darmowy. Adres: `https://kiosykxcfxkxyrtmsouw.supabase.co` |
-| Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` nie jest ustawiona, więc ekran pokazuje zdanie „Napisz do administratora PartPark” bez adresu |
+| Zmienne w Vercel | `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` są ustawione; klucz wpisał właściciel PartPark. `VITE_ADMIN_CONTACT_EMAIL` = part.park@proton.me (od 2026-12-08, Production i Preview), więc ekran logowania pokazuje „Napisz do administratora PartPark: part.park@proton.me” z linkiem do poczty |
 | Sprawdzone 2026-12-06 | Budowanie na Vercel i nagłówki bezpieczeństwa w odpowiedzi serwera. W bazie: 9 tabel z RLS, 28 reguł dostępu, brak uprawnień dla niezalogowanych; zalogowani mają odczyt oraz zmianę dwóch kolumn profilu (rola, producent), którą reguła dostępu dopuszcza tylko administratorowi. Na wdrożonej stronie: ekran logowania; serwer logowania przyjmuje klucz publiczny i zgłasza wyłączoną rejestrację; zapytanie o tabelę `products` bez logowania kończy się odmową (HTTP 401); w paczce aplikacji jest tylko klucz publiczny. Konto administratora: zaproszenie przy wyłączonej rejestracji, hasło, kod z aplikacji uwierzytelniającej i ekran roli z trzema produktami. Konto klienta: ta sama ścieżka i katalog z trzema produktami. Po migracji panelu administratora, zapytaniem w panelu Supabase w imieniu obu kont: klient z kodem widzi 3 produkty, 3 producentów, 32 elementy modeli i 48 pozycji kompletów, bez kodu nic, i nie zmieni żadnej roli; administrator zapisuje rolę Klient innemu kontu, nie zmieni własnej roli, a nadanie roli administratora baza odrzuca |
 
 Starszy, pusty projekt Supabase `supabase-aqua-flame` (region `us-east-1`, USA) usunąłem na polecenie właściciela 2026-12-08, razem z unieważnieniem jego kluczy; wcześniej był podłączony do usuniętego tego samego dnia projektu Vercel `my-part-park-demo`. W organizacji PartPark jest już tylko projekt `partpark`.
@@ -131,7 +131,7 @@ Dwa ustawienia zostały na wartościach domyślnych, bo nie sprawdziłem ich wp�
 ### 2. Projekt Vercel
 
 1. Nowy projekt z repozytorium `Ynteres/PartPark`, Root Directory: `app`, Framework Preset: Vite.
-2. Zmienne środowiskowe: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (klucz „Publishable key” z Project Settings → API Keys, nigdy klucz z sekcji „Secret keys”) i, gdy będzie adres kontaktowy, `VITE_ADMIN_CONTACT_EMAIL`.
+2. Zmienne środowiskowe: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (klucz „Publishable key” z Project Settings → API Keys, nigdy klucz z sekcji „Secret keys”) i adres kontaktowy `VITE_ADMIN_CONTACT_EMAIL` (w wersji demo part.park@proton.me).
 3. Zmienne trafiają do aplikacji przy budowaniu. Po każdej zmianie zmiennej potrzebne jest nowe wdrożenie.
 4. Po wdrożeniu wróć do kroku 1.5 i wpisz adres aplikacji.
 
@@ -164,7 +164,7 @@ set company_name = 'FIRMA', contact_person = 'OSOBA', tax_id = 'NIP', phone = 'T
 where user_id = (select id from auth.users where email = 'ADRES');
 ```
 
-Migracja `…_zapytanie_bok_i_dane_firmy.sql` wpisała producentom przykładowe adresy w domenie `.example`, która nie przyjmuje poczty. Przed pokazaniem zapytania prawdziwym biurom obsługi klienta trzeba je zmienić.
+Migracja `…_zapytanie_bok_i_dane_firmy.sql` wpisała producentom przykładowe adresy w domenie `.example`, która nie przyjmuje poczty. 2026-12-08, na polecenie właściciela, wszyscy producenci w bazie `partpark` dostali adres BOK part.park@proton.me, tak jak w `supabase/seed.sql` i `supabase/seed-rowery.sql`: w wersji demo to jedna skrzynka platformy, z której mają też wychodzić zapytania. Konto z rolą Klient dostało wtedy fikcyjne dane domyślne: firma „Serwis testowy”, osoba kontaktowa „Kierownik utrzymania ruchu”, NIP 0000000000, telefon 000 000 000, e-mail serwis@firma.example, adres dostawy „Hala 1, zakład testowy”. Kolejnym kontom z rolą Klient wpisuje się je tym samym zapytaniem.
 
 ### Panel administratora: co jest, a czego jeszcze nie ma
 
