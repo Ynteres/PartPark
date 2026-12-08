@@ -2,16 +2,18 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { datePl, kitOf, kitPartIds, kitSum, loadModel, loadProducts, summary, zl } from '../lib/catalog'
 import type { Model, Part, Product, Selection } from '../lib/catalog'
-import { buildRfqs, emailOk, formFrom, groups, LimitError, loadDefaults, loadProducers, mailReady, missing, plural, REQUIRED, reserveRfqs, rfqPdfOf, sendRfq } from '../lib/rfq'
+import { buildRfqs, createRfqs, emailOk, formFrom, groups, LimitError, loadDefaults, loadProducers, mailReady, missing, plural, REQUIRED, rfqPdfOf, sendRfq } from '../lib/rfq'
 import type { Defaults, Delivery, ProducerInfo, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
 import { Confirmation, RequestStep } from './Request'
 import type { RfqPane } from './Request'
+import { MyRequests } from './RfqList'
 
 // Model 3D jest w osobnej paczce: przeglądarka pobiera ją dopiero po otwarciu produktu.
 const Viewer = lazy(() => import('../viewer/Viewer'))
 
-type Step = 'products' | 'parts' | 'rfq' | 'done'
+// „Moje zapytania” nie jest krokiem ścieżki: ma osobną pozycję obok kroków.
+type Step = 'products' | 'parts' | 'rfq' | 'done' | 'list'
 type Pane = 'model' | 'list' | 'sel'
 
 const STEPS: { id: Step; label: string }[] = [
@@ -179,18 +181,17 @@ export function Client({ userId }: { userId: string }) {
     setFormError(null)
     setInvalid(new Set())
     setForm(shownForm)
-    if (!mail) {
-      setDeliveries(null)
-      setRfqs(buildRfqs(list, models, shownForm))
-      setStep('done')
-      return
-    }
-    // Wysyłka: numery i adresy BOK z bazy, pliki z przeglądarki, wiadomość z funkcji na serwerze.
+    // Każde zapytanie trafia najpierw do bazy (lista „Moje zapytania”): numer i adres BOK nadaje baza.
+    // Gdy wysyłka jest włączona, pliki z przeglądarki wychodzą przez funkcję na serwerze.
     setSending(true)
     try {
-      const reserved = await reserveRfqs(list.map((g) => g.producer.id))
-      const toSend = list.map((g, i) => ({ ...g, producer: { ...g.producer, bok: reserved[i].bok } }))
-      const built = buildRfqs(toSend, models, shownForm, new Date(), reserved.map((r) => r.no))
+      const built = await createRfqs(buildRfqs(list, models, shownForm))
+      if (!mail) {
+        setDeliveries(null)
+        setRfqs(built)
+        setStep('done')
+        return
+      }
       const results = new Map<string, Delivery>()
       for (const r of built) {
         if (!r.producer.bok) {
@@ -213,7 +214,9 @@ export function Client({ userId }: { userId: string }) {
       setFormError(
         e instanceof LimitError
           ? 'Limit 20 zapytań na dobę jest wyczerpany. Spróbuj jutro albo napisz do biura obsługi klienta.'
-          : 'Nie udało się wysłać zapytania. Sprawdź internet i spróbuj ponownie.',
+          : mail
+            ? 'Nie udało się wysłać zapytania. Sprawdź internet i spróbuj ponownie.'
+            : 'Nie udało się utworzyć zapytania. Sprawdź internet i spróbuj ponownie.',
       )
       setRfqPane('form')
     } finally {
@@ -268,10 +271,14 @@ export function Client({ userId }: { userId: string }) {
             )
           })}
         </ol>
+        <button type="button" className="st" aria-label="Moje zapytania" aria-current={step === 'list' ? 'page' : undefined} onClick={() => setStep('list')}>
+          <span className="st-n" aria-hidden="true">
+            ≡
+          </span>
+          <span className="st-l">Moje zapytania</span>
+        </button>
         <p className="st-now">
-          <b>
-            Krok {current + 1} z {STEPS.length} · {STEPS[current].label}
-          </b>
+          <b>{step === 'list' ? 'Moje zapytania · status wysyłki i producenta' : `Krok ${current + 1} z ${STEPS.length} · ${STEPS[current].label}`}</b>
           {step === 'parts' && model ? ` · ${model.product.name}` : ''}
           {step === 'rfq' ? ` · szacunkowo netto ok. ${zl(total.net)}` : ''}
           {step === 'done' && rfqs ? ` · ${rfqs.map((r) => r.no).join(', ')}` : ''}
@@ -302,6 +309,11 @@ export function Client({ userId }: { userId: string }) {
                       disabled={loadingId !== null}
                       onClick={() => open(p)}
                     >
+                      {p.thumbnail ? (
+                        <img className="thumb" src={p.thumbnail} width={600} height={400} alt={`Model: ${p.name}. Wygenerowano przy pomocy AI.`} />
+                      ) : (
+                        <span className="thumb thumb-none" aria-hidden="true" />
+                      )}
                       <b>{p.name}</b>
                       <span>{p.producer}</span>
                       <code>{p.code}</code>
@@ -432,6 +444,9 @@ export function Client({ userId }: { userId: string }) {
 
       {step === 'done' && rfqs && <Confirmation rfqs={rfqs} deliveries={deliveries} />}
 
+      {step === 'list' && <MyRequests userId={userId} onBack={() => setStep('products')} />}
+
+      {step !== 'list' && (
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'parts' ? (
           <button type="button" className="secondary" onClick={() => setStep('products')}>
@@ -507,7 +522,7 @@ export function Client({ userId }: { userId: string }) {
             title={toLoad !== '' ? 'Wczytuję adresy producentów…' : undefined}
             onClick={create}
           >
-            {sending ? 'Wysyłam…' : mail ? 'Wyślij zapytanie ofertowe' : 'Utwórz zapytanie ofertowe'}
+            {sending ? (mail ? 'Wysyłam…' : 'Tworzę…') : mail ? 'Wyślij zapytanie ofertowe' : 'Utwórz zapytanie ofertowe'}
           </button>
         ) : (
           <button type="button" className="secondary act-main" onClick={startOver}>
@@ -515,6 +530,7 @@ export function Client({ userId }: { userId: string }) {
           </button>
         )}
       </footer>
+      )}
     </>
   )
 }

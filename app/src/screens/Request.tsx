@@ -324,16 +324,14 @@ function sentTitle(rfqs: Rfq[], sent: number) {
  * `deliveries` to wynik wysyłki e-mailem dla każdego numeru; `null`, gdy wysyłka nie jest włączona
  * i klient wysyła pliki sam. Odrzucona wiadomość pokazuje informację z US6 K4 i te same przyciski pobrania.
  */
-export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Map<string, Delivery> | null }) {
-  const [index, setIndex] = useState(0)
+/**
+ * Pliki jednego zapytania: segment „Podgląd PDF / XML”, przyciski pobrania, wiersz „Do” i podgląd.
+ * Wspólne dla potwierdzenia, listy zapytań klienta i listy zapytań producenta.
+ */
+export function RfqFiles({ r, state }: { r: Rfq; state?: string | null }) {
   const [view, setView] = useState<'pdf' | 'xml'>('pdf')
   const [busy, setBusy] = useState<'zip' | 'pdf' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const r = rfqs[Math.min(index, rfqs.length - 1)]
-  const missingBok = deliveries ? [] : rfqs.filter((q) => !q.producer.bok).map((q) => q.producer.name)
-  const failed = deliveries ? rfqs.filter((q) => !deliveries.get(q.no)?.ok) : []
-  const sent = rfqs.length - failed.length
-  const state = deliveries ? (deliveries.get(r.no)?.ok ? 'wysłane' : 'nie wysłane') : null
 
   async function download(kind: 'zip' | 'pdf' | 'xml') {
     setError(null)
@@ -352,6 +350,53 @@ export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Ma
       setBusy(null)
     }
   }
+
+  return (
+    <>
+      <div className="done-bar">
+        <div className="seg-btns" role="group" aria-label="Podgląd pliku">
+          <button type="button" aria-pressed={view === 'pdf'} onClick={() => setView('pdf')}>
+            Podgląd PDF
+          </button>
+          <button type="button" aria-pressed={view === 'xml'} onClick={() => setView('xml')}>
+            XML
+          </button>
+        </div>
+        <div className="done-dl">
+          <button type="button" className="primary sm" disabled={busy !== null} onClick={() => download('zip')}>
+            {busy === 'zip' ? 'Przygotowuję…' : 'Pobierz ZIP (XML + PDF)'}
+          </button>
+          <button type="button" className="secondary sm" disabled={busy !== null} onClick={() => download('pdf')}>
+            {busy === 'pdf' ? 'Przygotowuję…' : 'Pobierz PDF'}
+          </button>
+          <button type="button" className="secondary sm" onClick={() => download('xml')}>
+            Pobierz XML
+          </button>
+        </div>
+      </div>
+      <p className="done-meta">
+        Do: <b>{r.producer.bok ?? 'adres nie jest ustawiony'}</b>
+        {state ? ` · ${state}` : ''} · numer: <code>{r.no}</code>
+        <span className="done-files">
+          {' '}
+          · pliki: <code>{r.no}.xml</code>, <code>{r.no}.pdf</code>
+        </span>
+      </p>
+      <Alert>{error}</Alert>
+      <div className="done-view" tabIndex={0} aria-label={view === 'pdf' ? 'Podgląd pliku PDF' : 'Podgląd pliku XML'}>
+        {view === 'pdf' ? <Sheet r={r} /> : <pre className="xml">{rfqXml(r)}</pre>}
+      </div>
+    </>
+  )
+}
+
+export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Map<string, Delivery> | null }) {
+  const [index, setIndex] = useState(0)
+  const r = rfqs[Math.min(index, rfqs.length - 1)]
+  const missingBok = deliveries ? [] : rfqs.filter((q) => !q.producer.bok).map((q) => q.producer.name)
+  const failed = deliveries ? rfqs.filter((q) => !deliveries.get(q.no)?.ok) : []
+  const sent = rfqs.length - failed.length
+  const state = deliveries ? (deliveries.get(r.no)?.ok ? 'wysłane' : 'nie wysłane') : null
 
   return (
     <main className="stage done-stage">
@@ -421,39 +466,7 @@ export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Ma
             ))}
           </div>
         )}
-        <div className="done-bar">
-          <div className="seg-btns" role="group" aria-label="Podgląd pliku">
-            <button type="button" aria-pressed={view === 'pdf'} onClick={() => setView('pdf')}>
-              Podgląd PDF
-            </button>
-            <button type="button" aria-pressed={view === 'xml'} onClick={() => setView('xml')}>
-              XML
-            </button>
-          </div>
-          <div className="done-dl">
-            <button type="button" className="primary sm" disabled={busy !== null} onClick={() => download('zip')}>
-              {busy === 'zip' ? 'Przygotowuję…' : 'Pobierz ZIP (XML + PDF)'}
-            </button>
-            <button type="button" className="secondary sm" disabled={busy !== null} onClick={() => download('pdf')}>
-              {busy === 'pdf' ? 'Przygotowuję…' : 'Pobierz PDF'}
-            </button>
-            <button type="button" className="secondary sm" onClick={() => download('xml')}>
-              Pobierz XML
-            </button>
-          </div>
-        </div>
-        <p className="done-meta">
-          Do: <b>{r.producer.bok ?? 'adres nie jest ustawiony'}</b>
-          {state ? ` · ${state}` : ''} · numer: <code>{r.no}</code>
-          <span className="done-files">
-            {' '}
-            · pliki: <code>{r.no}.xml</code>, <code>{r.no}.pdf</code>
-          </span>
-        </p>
-        <Alert>{error}</Alert>
-        <div className="done-view" tabIndex={0} aria-label={view === 'pdf' ? 'Podgląd pliku PDF' : 'Podgląd pliku XML'}>
-          {view === 'pdf' ? <Sheet r={r} /> : <pre className="xml">{rfqXml(r)}</pre>}
-        </div>
+        <RfqFiles r={r} state={state} />
       </section>
     </main>
   )

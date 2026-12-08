@@ -3,17 +3,18 @@ import { MSG } from '../lib/auth'
 import { datePl, zl } from '../lib/catalog'
 import type { Selection } from '../lib/catalog'
 import { parsePrice } from '../lib/prices'
-import { addServiceItem, blockers, clean, deleteDraftModel, describe, effective, loadRepository, loadWorkspace, publish, saveDraft, viewModel } from '../lib/studio'
+import { addServiceItem, blockers, clean, deleteDraftModel, describe, effective, loadRepository, loadWorkspace, publish, saveDraft, saveThumbnail, viewModel } from '../lib/studio'
 import type { Change, Element, KitDraft, RepoRow, ServiceItem, StudioProduct, Workspace } from '../lib/studio'
 import { Alert } from '../ui'
 import { ImportStep } from './ImportStep'
 import { Mail } from './Mail'
 import { Prices } from './Prices'
+import { ProducerRequests } from './RfqList'
 
 const Viewer = lazy(() => import('../viewer/Viewer'))
 
 // „Poczta” (adres BOK producenta) nie jest krokiem ścieżki: ma osobną pozycję obok kroków.
-type Step = 'repo' | 'review' | 'publish' | 'prices' | 'mail'
+type Step = 'repo' | 'review' | 'publish' | 'prices' | 'mail' | 'requests'
 type Pane = 'model' | 'list'
 const STEPS = [
   { id: 'repo', label: 'Repozytorium' },
@@ -329,6 +330,11 @@ export function Studio({ producerId }: { producerId: string }) {
       dirty.current = false
       await saveDraft(ws.product.id, ws.changes)
       const v = await publish(ws.product.id)
+      // Miniatura do katalogu powstaje z modelu po każdej publikacji. Gdy się nie uda, katalog pokaże kartę bez obrazu.
+      const parts = viewModel(ws).parts
+      import('../viewer/thumbnail')
+        .then(({ renderThumbnail }) => saveThumbnail(ws.product.id, renderThumbnail(parts)))
+        .catch(() => undefined)
       const repo = await loadRepository(producerId)
       const product = repo.find((r) => r.product.id === ws.product.id)?.product ?? ws.product
       setRows(repo)
@@ -374,6 +380,12 @@ export function Studio({ producerId }: { producerId: string }) {
             )
           })}
         </ol>
+        <button type="button" className="st" aria-label="Zapytania" aria-current={step === 'requests' ? 'page' : undefined} onClick={() => setStep('requests')}>
+          <span className="st-n" aria-hidden="true">
+            ≡
+          </span>
+          <span className="st-l">Zapytania</span>
+        </button>
         <button type="button" className="st" aria-label="Poczta" aria-current={step === 'mail' ? 'page' : undefined} onClick={() => setStep('mail')}>
           <span className="st-n" aria-hidden="true">
             @
@@ -381,7 +393,13 @@ export function Studio({ producerId }: { producerId: string }) {
           <span className="st-l">Poczta</span>
         </button>
         <p className="st-now">
-          <b>{step === 'mail' ? 'Poczta · adres biura obsługi klienta' : `Krok ${current + 1} z ${STEPS.length} · ${STEPS[current].label}`}</b>
+          <b>
+            {step === 'mail'
+              ? 'Poczta · adres biura obsługi klienta'
+              : step === 'requests'
+                ? 'Zapytania · status dla klientów'
+                : `Krok ${current + 1} z ${STEPS.length} · ${STEPS[current].label}`}
+          </b>
           {(step === 'review' || step === 'publish') && ws ? ` · ${ws.product.name}` : ''}
         </p>
         <p className="st-count" aria-live="polite">
@@ -451,6 +469,8 @@ export function Studio({ producerId }: { producerId: string }) {
       {step === 'prices' && <Prices producerId={producerId} onBack={() => setStep('repo')} />}
 
       {step === 'mail' && <Mail producerId={producerId} onBack={() => setStep('repo')} />}
+
+      {step === 'requests' && <ProducerRequests producerId={producerId} onBack={() => setStep('repo')} />}
 
       {step === 'review' && ws && model && (
         <main className="config" data-pane={pane}>
@@ -581,7 +601,7 @@ export function Studio({ producerId }: { producerId: string }) {
         </main>
       )}
 
-      {step !== 'prices' && step !== 'mail' && (
+      {step !== 'prices' && step !== 'mail' && step !== 'requests' && (
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'repo' ? (
           <span />
