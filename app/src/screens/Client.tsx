@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { datePl, kitOf, kitPartIds, kitSum, loadModel, loadProducts, summary, zl } from '../lib/catalog'
 import type { Model, Part, Product, Selection } from '../lib/catalog'
-import { buildRfqs, createRfqs, emailOk, formFrom, groups, LimitError, loadDefaults, loadProducers, mailReady, missing, plural, REQUIRED, rfqPdfOf, sendRfq } from '../lib/rfq'
+import { buildRfqs, createRfqs, emailOk, formFrom, groups, LimitError, loadDefaults, loadProducers, mailReady, missing, plural, REQUIRED, sendStored } from '../lib/rfq'
 import type { Defaults, Delivery, ProducerInfo, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
 import { Confirmation, RequestStep } from './Request'
@@ -198,14 +198,7 @@ export function Client({ userId }: { userId: string }) {
           results.set(r.no, { ok: false, reason: 'Producent nie ma adresu biura obsługi klienta.' })
           continue
         }
-        let pdf: Uint8Array
-        try {
-          pdf = await rfqPdfOf(r)
-        } catch {
-          results.set(r.no, { ok: false, reason: 'Nie udało się przygotować pliku PDF.' })
-          continue
-        }
-        results.set(r.no, await sendRfq(r, pdf))
+        results.set(r.no, await sendStored(r))
       }
       setDeliveries(results)
       setRfqs(built)
@@ -222,6 +215,14 @@ export function Client({ userId }: { userId: string }) {
     } finally {
       setSending(false)
     }
+  }
+
+  // „Wyślij ponownie” na potwierdzeniu: ta sama wysyłka co w kroku 3; wynik zastępuje poprzedni,
+  // a adres BOK bierze się z tego, na który funkcja wysłała wiadomość.
+  async function resend(r: Rfq) {
+    const result = await sendStored(r)
+    setDeliveries((prev) => new Map(prev ?? []).set(r.no, result))
+    if (result.to !== undefined) setRfqs((list) => list && list.map((q) => (q.no === r.no ? { ...q, producer: { ...q.producer, bok: result.to ?? null } } : q)))
   }
 
   // „Nowe zapytanie”: czyste zaznaczenie i formularz z danymi domyślnymi. Wczytane modele zostają.
@@ -442,9 +443,9 @@ export function Client({ userId }: { userId: string }) {
         />
       )}
 
-      {step === 'done' && rfqs && <Confirmation rfqs={rfqs} deliveries={deliveries} />}
+      {step === 'done' && rfqs && <Confirmation rfqs={rfqs} deliveries={deliveries} onResend={resend} />}
 
-      {step === 'list' && <MyRequests userId={userId} onBack={() => setStep('products')} />}
+      {step === 'list' && <MyRequests userId={userId} mail={mail} onBack={() => setStep('products')} />}
 
       {step !== 'list' && (
       <footer className="actbar" aria-label="Nawigacja między etapami">

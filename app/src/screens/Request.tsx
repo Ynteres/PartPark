@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { zl } from '../lib/catalog'
-import { DISCLAIMER, REQUIRED, datePl, plural, rfqPdfOf, rfqXml, rfqZip, save, urgency } from '../lib/rfq'
+import { DISCLAIMER, MAIL_OFF, REQUIRED, SEND_LABEL, datePl, plural, rfqPdfOf, rfqXml, rfqZip, save, urgency } from '../lib/rfq'
 import type { Delivery, Group, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
 
@@ -313,6 +314,12 @@ function Sheet({ r }: { r: Rfq }) {
 }
 
 /** Tytuł potwierdzenia po wysyłce: ile zapytań wyszło. */
+/** Powód nieudanej wysyłki, gdy mówi coś więcej niż samo odrzucenie przez serwer poczty. */
+function reasonOf(d: Delivery | undefined) {
+  if (!d || d.ok || d.reason === 'Serwer poczty odrzucił wiadomość.') return null
+  return ` Powód: ${d.reason}`
+}
+
 function sentTitle(rfqs: Rfq[], sent: number) {
   if (rfqs.length === 1) return `Zapytanie ${rfqs[0].no} ${sent ? 'wysłane' : 'nie zostało wysłane'}`
   if (sent === rfqs.length) return `Wysłano ${plural(sent, 'zapytanie', 'zapytania', 'zapytań')}`
@@ -328,7 +335,27 @@ function sentTitle(rfqs: Rfq[], sent: number) {
  * Pliki jednego zapytania: segment „Podgląd PDF / XML”, przyciski pobrania, wiersz „Do” i podgląd.
  * Wspólne dla potwierdzenia, listy zapytań klienta i listy zapytań producenta.
  */
-export function RfqFiles({ r, state }: { r: Rfq; state?: string | null }) {
+/**
+ * „Wyślij” albo „Wyślij ponownie”. Dopóki wysyłka e-mailem nie jest włączona, przycisk jest nieaktywny,
+ * a powód podaje zdanie wskazane w `describedBy` (SPEC: US13 K5).
+ */
+export function SendButton({ again, mail, busy, onSend, describedBy }: { again: boolean; mail: boolean | null; busy: boolean; onSend: () => void; describedBy?: string }) {
+  const off = mail !== true
+  return (
+    <button
+      type="button"
+      className={(off ? 'secondary' : 'primary') + ' sm send-btn'}
+      disabled={off || busy}
+      aria-describedby={off ? describedBy : undefined}
+      title={off ? MAIL_OFF : undefined}
+      onClick={onSend}
+    >
+      {busy ? 'Wysyłam…' : again ? 'Wyślij ponownie' : 'Wyślij'}
+    </button>
+  )
+}
+
+export function RfqFiles({ r, state, send, zipPrimary = true }: { r: Rfq; state?: string | null; send?: ReactNode; zipPrimary?: boolean }) {
   const [view, setView] = useState<'pdf' | 'xml'>('pdf')
   const [busy, setBusy] = useState<'zip' | 'pdf' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -363,7 +390,8 @@ export function RfqFiles({ r, state }: { r: Rfq; state?: string | null }) {
           </button>
         </div>
         <div className="done-dl">
-          <button type="button" className="primary sm" disabled={busy !== null} onClick={() => download('zip')}>
+          {send}
+          <button type="button" className={(zipPrimary ? 'primary' : 'secondary') + ' sm'} disabled={busy !== null} onClick={() => download('zip')}>
             {busy === 'zip' ? 'Przygotowuję…' : 'Pobierz ZIP (XML + PDF)'}
           </button>
           <button type="button" className="secondary sm" disabled={busy !== null} onClick={() => download('pdf')}>
@@ -390,19 +418,53 @@ export function RfqFiles({ r, state }: { r: Rfq; state?: string | null }) {
   )
 }
 
-export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Map<string, Delivery> | null }) {
+export function Confirmation({
+  rfqs,
+  deliveries,
+  onResend,
+}: {
+  rfqs: Rfq[]
+  deliveries: Map<string, Delivery> | null
+  onResend?: (r: Rfq) => Promise<void>
+}) {
   const [index, setIndex] = useState(0)
+  const [busy, setBusy] = useState(false)
   const r = rfqs[Math.min(index, rfqs.length - 1)]
   const missingBok = deliveries ? [] : rfqs.filter((q) => !q.producer.bok).map((q) => q.producer.name)
   const failed = deliveries ? rfqs.filter((q) => !deliveries.get(q.no)?.ok) : []
   const sent = rfqs.length - failed.length
-  const state = deliveries ? (deliveries.get(r.no)?.ok ? 'wysłane' : 'nie wysłane') : null
+  const okNow = deliveries?.get(r.no)?.ok === true
+  const state = deliveries ? SEND_LABEL[okNow ? 'wysłane' : 'odrzucone'] : SEND_LABEL.utworzone
+  // Bez wysyłki e-mailem przycisk jest widoczny, ale nieaktywny; po nieudanej wysyłce to „Wyślij ponownie”.
+  const sendButton = okNow ? undefined : (
+    <SendButton
+      again={deliveries !== null}
+      mail={deliveries !== null}
+      busy={busy}
+      describedBy="done-mail-off"
+      onSend={async () => {
+        if (!onResend) return
+        setBusy(true)
+        try {
+          await onResend(r)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    />
+  )
 
   return (
     <main className="stage done-stage">
       <section className="done" aria-labelledby="done-title">
         <div className="done-head">
-          {failed.length ? (
+          {!deliveries ? (
+            <span className="okmark idle" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="22" height="22">
+                <path d="M3.5 5.5h13v9h-13zM3.5 5.5l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+              </svg>
+            </span>
+          ) : failed.length ? (
             <span className="okmark warn" aria-hidden="true">
               !
             </span>
@@ -419,16 +481,17 @@ export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Ma
                 sentTitle(rfqs, sent)
               ) : rfqs.length === 1 ? (
                 <>
-                  Zapytanie <span className="nowrap">{r.no}</span> jest gotowe
+                  Zapytanie <span className="nowrap">{r.no}</span> utworzone, jeszcze nie wysłane
                 </>
               ) : (
-                `Utworzono ${plural(rfqs.length, 'zapytanie', 'zapytania', 'zapytań')}`
+                `Utworzono ${plural(rfqs.length, 'zapytanie', 'zapytania', 'zapytań')}, jeszcze nie wysłane`
               )}
             </h1>
             {!deliveries ? (
-              <p>
-                Pobierz pliki i wyślij je e-mailem na adres biura obsługi klienta{rfqs.length > 1 ? ' każdego producenta' : ' producenta'}.
-                Wysyłka z aplikacji nie jest jeszcze włączona. Ostateczną ofertę prześle biuro obsługi klienta.
+              <p id="done-mail-off">
+                Wysyłka e-mailem z aplikacji jest wyłączona, więc przycisk „Wyślij” jest nieaktywny. Pobierz ZIP i wyślij go na adres biura
+                obsługi klienta{rfqs.length > 1 ? ' każdego producenta' : ' producenta'}. Zapytanie zostaje na liście „Moje zapytania”.
+                Ostateczną ofertę prześle biuro obsługi klienta.
               </p>
             ) : sent ? (
               <p>
@@ -446,6 +509,7 @@ export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Ma
               <>
                 {rfqs.length > 1 ? `${q.producer.name}: zapytanie` : 'Zapytanie'} nie zostało wysłane. Skontaktuj się z biurem obsługi klienta
                 i wyślij zapytanie ofertowe na adres <b>{q.producer.bok}</b>: pobierz pliki PDF i XML poniżej.
+                {reasonOf(deliveries?.get(q.no))}
               </>
             ) : (
               `${q.producer.name}: brak adresu biura obsługi klienta. Zapytaj administratora PartPark, dokąd wysłać zapytanie, i pobierz pliki poniżej.`
@@ -466,7 +530,7 @@ export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Ma
             ))}
           </div>
         )}
-        <RfqFiles r={r} state={state} />
+        <RfqFiles r={r} state={state} send={sendButton} zipPrimary={!sendButton || deliveries === null} />
       </section>
     </main>
   )

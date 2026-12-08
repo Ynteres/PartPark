@@ -2,42 +2,69 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MSG } from '../lib/auth'
 import { zl } from '../lib/catalog'
-import { listRfqs, OFFER_STATES, plural, SEND_LABEL, setOfferStatus } from '../lib/rfq'
-import type { OfferState, RfqRow, SendState } from '../lib/rfq'
+import { canSend, listRfqs, MAX_ATTEMPTS, OFFER_STATES, plural, SEND_LABEL, sendStored, setOfferStatus } from '../lib/rfq'
+import type { Delivery, OfferState, RfqRow, SendState } from '../lib/rfq'
 import { Alert } from '../ui'
-import { RfqFiles } from './Request'
+import { RfqFiles, SendButton } from './Request'
 
 const when = (d: Date) => d.toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })
-const sendTag = (s: SendState) => (s === 'wysłane' ? 'tag ok' : s === 'odrzucone' ? 'tag up' : 'tag')
+const sendTag = (s: SendState) => (s === 'wysłane' ? 'tag ok' : s === 'odrzucone' ? 'tag up' : s === 'utworzone' ? 'tag todo' : 'tag')
 // Bursztyn znaczy w aplikacji „komplet”, więc „w przygotowaniu” zostaje neutralne; stan niesie słowo.
 const offerTag = (s: OfferState | null) => (s === 'oferta wysłana' ? 'tag ok' : 'tag')
 const offerText = (s: OfferState | null) => `producent: ${s ?? 'brak informacji'}`
 
-/** Wiersz listy: numer i data, kto, liczba pozycji i suma, stan wysyłki i status od producenta. Kliknięcie rozwija pliki. */
-function Item({ row, who, open, onToggle, children }: { row: RfqRow; who: string; open: boolean; onToggle: () => void; children?: ReactNode }) {
+/** Stan wysyłki w wierszu „Do” pod plikami: przy wysłanym zapytaniu z datą i godziną. */
+const sendState = (row: RfqRow) => SEND_LABEL[row.send] + (row.sentAt ? ' ' + when(row.sentAt) : '')
+
+/**
+ * Wiersz listy: numer i data, kto, liczba pozycji i suma, stan wysyłki i status od producenta. Kliknięcie rozwija
+ * pliki. `action` (przycisk „Wyślij”) i `note` (wynik wysyłki) stoją poza przyciskiem wiersza, więc widać je
+ * bez rozwijania.
+ */
+function Item({
+  row,
+  who,
+  open,
+  onToggle,
+  action,
+  note,
+  children,
+}: {
+  row: RfqRow
+  who: string
+  open: boolean
+  onToggle: () => void
+  action?: ReactNode
+  note?: ReactNode
+  children?: ReactNode
+}) {
   const r = row.rfq
   return (
     <li className="rfq-item" data-open={open || undefined}>
-      <button type="button" className="rfq-row" aria-expanded={open} onClick={onToggle}>
-        <span className="rfq-id">
-          <code>{r.no}</code>
-          <small>{when(r.date)}</small>
-        </span>
-        <span className="rfq-who">
-          <b>{who}</b>
-          <small>
-            {plural(r.lines.length, 'pozycja', 'pozycje', 'pozycji')} · szacunkowo netto ok. {zl(r.total)}
-          </small>
-        </span>
-        <span className="rfq-tags">
-          <span className={sendTag(row.send)}>{SEND_LABEL[row.send]}</span>
-          <span className={offerTag(row.offer)}>{offerText(row.offer)}</span>
-        </span>
-      </button>
+      <div className="rfq-head">
+        <button type="button" className="rfq-row" aria-expanded={open} onClick={onToggle}>
+          <span className="rfq-id">
+            <code>{r.no}</code>
+            <small>{when(r.date)}</small>
+          </span>
+          <span className="rfq-who">
+            <b>{who}</b>
+            <small>
+              {plural(r.lines.length, 'pozycja', 'pozycje', 'pozycji')} · szacunkowo netto ok. {zl(r.total)}
+            </small>
+          </span>
+          <span className="rfq-tags">
+            <span className={sendTag(row.send)}>{SEND_LABEL[row.send]}</span>
+            <span className={offerTag(row.offer)}>{offerText(row.offer)}</span>
+          </span>
+        </button>
+        {action && <div className="rfq-act">{action}</div>}
+      </div>
+      {note}
       {open && (
         <div className="rfq-detail">
           {children}
-          <RfqFiles r={r} state={SEND_LABEL[row.send]} />
+          <RfqFiles r={r} state={sendState(row)} />
         </div>
       )}
     </li>
@@ -60,11 +87,51 @@ function useRows(kind: 'user' | 'producer', id: string) {
   return { rows, setRows, error }
 }
 
-/** Lista zapytań klienta: każde utworzone zapytanie, stan wysyłki i status od producenta (SPEC: US13). */
-export function MyRequests({ userId, onBack }: { userId: string; onBack: () => void }) {
-  const { rows, error } = useRows('user', userId)
+/** Wynik wysyłki z listy pod wierszem: potwierdzenie albo powód i co zrobić dalej. */
+function SendNote({ result, row }: { result: Delivery | undefined; row: RfqRow }) {
+  if (!result) return null
+  if (result.ok)
+    return (
+      <p className="rfq-note ok" role="status">
+        Wysłano na adres {result.to ?? row.rfq.producer.bok}.
+      </p>
+    )
+  return (
+    <div className="rfq-note">
+      <Alert>
+        Zapytanie nie zostało wysłane. {result.reason}{' '}
+        {row.attempts < MAX_ATTEMPTS ? 'Spróbuj ponownie albo pobierz' : 'Pobierz'} ZIP i wyślij go na adres{' '}
+        <b>{result.to ?? row.rfq.producer.bok ?? 'biura obsługi klienta'}</b>.
+      </Alert>
+    </div>
+  )
+}
+
+/**
+ * Lista zapytań klienta: każde utworzone zapytanie, stan wysyłki, przycisk „Wyślij” albo „Wyślij ponownie”
+ * i status od producenta (SPEC: US13). Bez wysyłki e-mailem przycisk jest nieaktywny, a powód stoi nad listą.
+ */
+export function MyRequests({ userId, mail, onBack }: { userId: string; mail: boolean; onBack: () => void }) {
+  const { rows, setRows, error } = useRows('user', userId)
   const [open, setOpen] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [results, setResults] = useState<Map<string, Delivery>>(new Map())
   const withStatus = rows?.filter((r) => r.offer).length ?? 0
+  const unsent = rows?.filter((r) => r.send !== 'wysłane').length ?? 0
+
+  async function sendOne(row: RfqRow) {
+    setBusy(row.rfq.no)
+    try {
+      const result = await sendStored(row.rfq)
+      setResults((m) => new Map(m).set(row.rfq.no, result))
+      // Stan wysyłki, liczbę prób i adres BOK zna baza: lista czyta je po każdej próbie.
+      setRows(await listRfqs({ user: userId }))
+    } catch {
+      setResults((m) => new Map(m).set(row.rfq.no, { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }))
+    } finally {
+      setBusy(null)
+    }
+  }
   return (
     <>
       <main className="stage">
@@ -75,12 +142,38 @@ export function MyRequests({ userId, onBack }: { userId: string; onBack: () => v
             klienta.
           </p>
           <Alert>{error}</Alert>
+          {!mail && rows?.some((r) => canSend(r)) && (
+            <p className="rfq-mail-off" id="rfq-mail-off">
+              Wysyłka e-mailem z aplikacji jest wyłączona, więc przycisk „Wyślij” jest nieaktywny. Zapytanie „nie wysłane” wyślij sam: kliknij
+              je, pobierz ZIP i wyślij go na adres biura obsługi klienta.
+            </p>
+          )}
           {!rows && !error && <p className="empty">Wczytuję…</p>}
           {rows && !rows.length && <p className="empty">Nie masz jeszcze żadnego zapytania. Zaznacz części produktu i utwórz zapytanie.</p>}
           {rows && rows.length > 0 && (
             <ul className="rfq-list">
               {rows.map((row) => (
-                <Item key={row.rfq.no} row={row} who={row.rfq.producer.name} open={open === row.rfq.no} onToggle={() => setOpen((o) => (o === row.rfq.no ? null : row.rfq.no))} />
+                <Item
+                  key={row.rfq.no}
+                  row={row}
+                  who={row.rfq.producer.name}
+                  open={open === row.rfq.no}
+                  onToggle={() => setOpen((o) => (o === row.rfq.no ? null : row.rfq.no))}
+                  action={
+                    canSend(row) ? (
+                      <SendButton
+                        again={row.send !== 'utworzone'}
+                        mail={mail}
+                        busy={busy === row.rfq.no}
+                        describedBy="rfq-mail-off"
+                        onSend={() => sendOne(row)}
+                      />
+                    ) : row.send !== 'wysłane' && row.attempts >= MAX_ATTEMPTS ? (
+                      <small className="rfq-limit">limit {MAX_ATTEMPTS} prób wyczerpany</small>
+                    ) : undefined
+                  }
+                  note={<SendNote result={results.get(row.rfq.no)} row={row} />}
+                />
               ))}
             </ul>
           )}
@@ -92,7 +185,9 @@ export function MyRequests({ userId, onBack }: { userId: string; onBack: () => v
         </button>
         <p className="act-info">
           <b>Zapytania: {rows?.length ?? 0}</b>
-          <small>ze statusem od producenta: {withStatus}</small>
+          <small>
+            nie wysłane: {unsent} · ze statusem od producenta: {withStatus}
+          </small>
         </p>
         <span />
       </footer>
