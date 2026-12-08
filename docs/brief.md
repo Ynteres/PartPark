@@ -88,7 +88,7 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Część zamienna bez ceny poglądowej blokuje publikację, tak jak część bez indeksu.
 - Po odrzuceniu wiadomości klient może pobrać pliki PDF i XML.
 - Wniosek o dostęp do produktów kolejnego producenta to e-mail do administratora PartPark.
-- Poczta: każdy producent ma własny serwer pocztowy i może go skonfigurować w module administratora, a w wersji demo używamy jednego testowego konta gmail.com: dla celów demonstracyjnych serwerem poczty jest gmail.com. W pierwszym wydaniu producent ustawia tylko adres BOK.
+- Poczta: każdy producent ma własny serwer pocztowy i może go skonfigurować w module administratora, a w wersji demo używamy jednego testowego konta gmail.com: dla celów demonstracyjnych serwerem poczty jest gmail.com. W pierwszym wydaniu producent ustawia tylko adres BOK. Konto gmail.com zastąpił 2026-12-08 adres part.park@proton.me (niżej).
 - Claude AI wchodzi po MVP. Dostaje zdjęcia PNG oraz rysunki DWG zapisane jako PDF albo PNG. Pliku STEP aplikacja do Claude nie wysyła.
 - Plik STEP zamienia się na model w przeglądarce właściciela produktu. Import obsługuje pliki STEP do 20 MB. Pliki STEP do prób ma właściciel PartPark lokalnie.
 - Treść robocza zastrzeżenia cenowego obowiązuje w MVP i w wersji demo. Prawnik zatwierdza ją przed startem produkcyjnym.
@@ -105,3 +105,10 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - sBoM Studio dostaje ekran „Cennik” oraz dodawanie nowego produktu z importem pliku STEP.
 - Jedno konto może mieć kilka ról i wybiera perspektywę po zalogowaniu (ustalenie z 2026-12-07). Zastępuje to zasadę „jedno konto, jedna rola”.
 - Baza dostaje dane przykładowe z kategorii „Rowery”: górski, szosowy, turystyczny i dziecięcy, z sBoM, cenami, kompletami i instrukcjami naprawczymi. Inspiracją mogą być katalogi sklepów rowerowych; dane w bazie są fikcyjne i nie powtarzają niczyich produktów ani cen.
+
+**Ustalenia właściciela PartPark (2026-12-08):**
+
+- Zapytania ofertowe klientów wychodzą zawsze z adresu part.park@proton.me. Zastępuje to testowe konto gmail.com z 2026-12-05.
+- W wersji demo sekcja „Poczta” modułu administratora producenta też używa adresu part.park@proton.me jako adresu BOK.
+- Domyślne dane firmy klienta w wersji demo są fikcyjne.
+- Ekran logowania podaje adres kontaktowy part.park@proton.me.
