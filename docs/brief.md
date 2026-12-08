@@ -116,3 +116,6 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - Jedno konto klienta wysyła najwyżej 20 zapytań na dobę; wysłane zapytania są zapisane w bazie.
 - Adres biura obsługi klienta ustawia konto z rolą Producent, w sekcji „Poczta” w sBoM Studio.
 - Każde konto, które dostaje rolę Klient, dostaje fikcyjne dane domyślne firmy, jeśli ich nie ma.
+- Grafiki mają w prawym dolnym rogu napis „Wygenerowano przy pomocy AI”: miniatury w katalogu, model 3D w aplikacji (u klienta i w sBoM Studio) i zrzuty ekranu w prezentacji, na wszystkich modelach, także z plików STEP. Właściciel PartPark wskazuje to jako wymaganie EU AI Act; czy napis je spełnia, ocenia prawnik.
+- Klient ma listę „Moje zapytania” z każdym utworzonym zapytaniem, także bez wysyłki e-mailem, z podglądem i ponownym pobraniem plików. Status zapytania („w przygotowaniu”, „oferta wysłana”) ustawia producent, a klient go widzi. Zastępuje to wyłączenie listy zapytań z zakresu.
+- Karty w katalogu mają miniaturę produktu, utworzoną z modelu 3D.
