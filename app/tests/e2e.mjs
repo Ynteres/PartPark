@@ -406,9 +406,17 @@ async function handle(route, db) {
   if (path === '/functions/v1/wyslij-zapytanie') {
     if (!db.mail) return send(404, { code: 'NOT_FOUND', message: 'Requested function was not found' })
     if (req.method() === 'GET') return send(200, { ready: true })
-    const row = db.rfqSends.find((x) => x.rfq_number === body.number && x.user_id === me.id && x.status === 'utworzone')
-    if (claims.aal !== 'aal2' || !row) return send(403, { ok: false, reason: 'Tego zapytania nie można wysłać.' })
+    // Przejęcie numeru jak w bazie: własne zapytanie, jeszcze nie wysłane albo odrzucone, najwyżej 5 prób,
+    // adres BOK aktualny u producenta.
+    const row = db.rfqSends.find((x) => x.rfq_number === body.number && x.user_id === me.id)
+    const attempts = row?.send_attempts ?? 0
+    if (claims.aal !== 'aal2' || !row || attempts >= 5 || !['utworzone', 'odrzucone'].includes(row.status)) {
+      const reason = row && attempts >= 5 && row.status !== 'wysłane' ? 'Limit 5 prób wysyłki tego zapytania jest wyczerpany.' : 'Tego zapytania nie można wysłać.'
+      return send(403, { ok: false, reason })
+    }
+    Object.assign(row, { send_attempts: attempts + 1, claimed_at: new Date().toISOString(), bok_email: bokOf(db, row.producer_id) })
     row.status = 'odrzucone'
+    row.finished_at = new Date().toISOString()
     if (!row.bok_email) return send(200, { ok: false, to: null, reason: 'Producent nie ma adresu biura obsługi klienta.' })
     // Tryb testowy usługi pocztowej: wysyła tylko na skrzynkę właściciela konta usługi.
     if (row.bok_email !== 'part.park@proton.me') return send(200, { ok: false, to: row.bok_email, reason: 'Serwer poczty odrzucił wiadomość.' })
@@ -913,9 +921,12 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   ok((await now()).startsWith('Krok 4 z 4 · Potwierdzenie'), 'pasek kroków: ' + (await now()))
   const no = await t.page.locator('.done-meta code').first().innerText()
   ok(/^RFQ-\d{8}-\d{4}-1$/.test(no), 'numer zapytania: ' + no)
-  ok(flat(await t.page.locator('h1').innerText()) === `Zapytanie ${no} jest gotowe`, 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
-  ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka z aplikacji nie jest jeszcze włączona'), 'zdanie o wysyłce')
-  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: part.park@proton.me · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
+  ok(flat(await t.page.locator('h1').innerText()) === `Zapytanie ${no} utworzone, jeszcze nie wysłane`, 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
+  ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka e-mailem z aplikacji jest wyłączona'), 'zdanie o wysyłce')
+  ok((await t.page.locator('.okmark.idle').count()) === 1, 'koperta zamiast „ptaszka”, bo nic nie wyszło')
+  const send = t.page.locator('.done-dl .send-btn')
+  ok((await send.innerText()) === 'Wyślij' && (await send.isDisabled()) && (await send.getAttribute('aria-describedby')) === 'done-mail-off', 'nieaktywny „Wyślij” na potwierdzeniu')
+  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: part.park@proton.me · nie wysłane · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
   ok((await t.page.locator('.done [role=alert]').count()) === 0, 'ostrzeżenie o braku adresu BOK')
 
   // US6 K2: podgląd PDF i XML z tymi samymi pozycjami i sumą.
@@ -991,15 +1002,15 @@ await scenario('klient: części dwóch producentów to dwa zapytania, także gd
   ok(flat(await t.page.locator('.ord-count').innerText()).includes('2 zapytania'), 'liczba zapytań: ' + flat(await t.page.locator('.ord-count').innerText()))
   await t.page.click('.actbar .primary')
   await t.page.waitForSelector('.done')
-  ok(flat(await t.page.locator('h1').innerText()) === 'Utworzono 2 zapytania', 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
+  ok(flat(await t.page.locator('h1').innerText()) === 'Utworzono 2 zapytania, jeszcze nie wysłane', 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
   const tabs = t.page.locator('.done > .seg-btns button')
   ok((await tabs.allInnerTexts()).join('|') === 'Producent B|Producent D', 'zakładki producentów: ' + (await tabs.allInnerTexts()).join('|'))
   const meta = async () => flat(await t.page.locator('.done-meta').innerText())
   const first = await meta()
-  ok(/^Do: part\.park@proton\.me · numer: RFQ-\d{8}-\d{4}-1/.test(first), 'pierwsze zapytanie: ' + first)
+  ok(/^Do: part\.park@proton\.me · nie wysłane · numer: RFQ-\d{8}-\d{4}-1/.test(first), 'pierwsze zapytanie: ' + first)
   await tabs.nth(1).click()
   const second = await meta()
-  ok(/^Do: part\.park@proton\.me · numer: RFQ-\d{8}-\d{4}-2/.test(second), 'drugie zapytanie: ' + second)
+  ok(/^Do: part\.park@proton\.me · nie wysłane · numer: RFQ-\d{8}-\d{4}-2/.test(second), 'drugie zapytanie: ' + second)
   ok(first.split(' · ')[1].slice(0, -2) === second.split(' · ')[1].slice(0, -2), 'numery zapytań z jednego utworzenia mają różny rdzeń')
   ok((await t.page.locator('.sheet tbody tr').count()) === 5, 'podgląd drugiego zapytania: pozycje pompy')
   await snap(t, '25-potwierdzenie-dwa-zapytania')
@@ -1021,7 +1032,8 @@ await scenario('klient: wysyłka e-mailem do BOK, odpowiedź na e-mail klienta i
   const lead = flat(await t.page.locator('.done-head p').innerText())
   ok(lead.includes('wyszła na adres biura obsługi klienta') && lead.includes('Odpowiedź biura trafi na adres serwis@firma.example i do PartPark'), 'opis po wysłaniu: ' + lead)
   const meta = flat(await t.page.locator('.done-meta').innerText())
-  ok(meta.startsWith(`Do: part.park@proton.me · wysłane · numer: ${no}`), 'wiersz „Do”: ' + meta)
+  ok(meta.startsWith(`Do: part.park@proton.me · wysłane e-mailem · numer: ${no}`), 'wiersz „Do”: ' + meta)
+  ok((await t.page.locator('.done-dl .send-btn').count()) === 0, 'po wysłaniu nie ma przycisku „Wyślij”')
   ok((await t.page.locator('.done [role=alert]').count()) === 0 && (await t.page.locator('.okmark.warn').count()) === 0, 'komunikat błędu po wysłaniu')
   const [mail] = t.db.mails
   ok(t.db.mails.length === 1 && mail.to === 'part.park@proton.me' && mail.number === no && mail.replyTo === 'serwis@firma.example', 'wiadomość: ' + JSON.stringify({ ...mail, xml: undefined, pdf: undefined }))
@@ -1056,14 +1068,23 @@ await scenario('klient: odrzucona wiadomość (US6 K4), pobranie plików i limit
   ok((await t.page.locator('.okmark.warn').count()) === 1, 'znak ostrzeżenia w nagłówku')
   const meta = async () => flat(await t.page.locator('.done-meta').innerText())
   const first = await meta()
-  ok(first.startsWith('Do: bok@producent-b.example · nie wysłane · numer: '), 'zapytanie do Producenta B: ' + first)
+  ok(first.startsWith('Do: bok@producent-b.example · wysyłka nieudana · numer: '), 'zapytanie do Producenta B: ' + first)
   const noB = first.match(/numer: (RFQ-\S+)/)[1]
-  const [zip] = await Promise.all([t.page.waitForEvent('download'), t.page.click('.done-dl .primary')])
+  const [zip] = await Promise.all([t.page.waitForEvent('download'), t.page.click('.done-dl button:has-text("Pobierz ZIP")')])
   ok(zip.suggestedFilename() === `${noB}.zip`, 'plik ZIP odrzuconego zapytania: ' + zip.suggestedFilename())
-  await t.page.locator('.done > .seg-btns button', { hasText: 'Producent D' }).click()
-  ok((await meta()).startsWith('Do: part.park@proton.me · wysłane · numer: '), 'zapytanie do Producenta D: ' + (await meta()))
-  ok(t.db.mails.length === 1 && t.db.mails[0].to === 'part.park@proton.me', 'wysłane wiadomości: ' + t.db.mails.length)
+  const again = t.page.locator('.done-dl .send-btn')
+  ok((await again.innerText()) === 'Wyślij ponownie' && (await again.isEnabled()) && (await again.getAttribute('class')).includes('primary'), '„Wyślij ponownie” po odrzuceniu')
   await snap(t, '30-odrzucone')
+  await t.page.locator('.done > .seg-btns button', { hasText: 'Producent D' }).click()
+  ok((await meta()).startsWith('Do: part.park@proton.me · wysłane e-mailem · numer: '), 'zapytanie do Producenta D: ' + (await meta()))
+  ok(t.db.mails.length === 1 && t.db.mails[0].to === 'part.park@proton.me', 'wysłane wiadomości: ' + t.db.mails.length)
+  // Producent poprawił adres BOK: ponowna wysyłka z potwierdzenia idzie na nowy adres.
+  t.db.bok['pr-b'] = 'part.park@proton.me'
+  await t.page.locator('.done > .seg-btns button', { hasText: 'Producent B' }).click()
+  await t.page.click('.done-dl .send-btn')
+  await t.page.waitForFunction(() => document.querySelector('.done h1')?.textContent === 'Wysłano 2 zapytania')
+  ok((await meta()).startsWith('Do: part.park@proton.me · wysłane e-mailem · numer: ' + noB), 'po ponownej wysyłce: ' + (await meta()))
+  ok(t.db.mails.length === 2 && t.db.mails[1].number === noB && (await t.page.locator('.done [role=alert]').count()) === 0, 'ponowna wysyłka z potwierdzenia')
 
   // Limit: konto wysłało już 19 zapytań z innych sesji, a to zapytanie ma dwóch producentów.
   t.db.usedToday = 17
@@ -1073,7 +1094,7 @@ await scenario('klient: odrzucona wiadomość (US6 K4), pobranie plików i limit
   await t.page.waitForSelector('#rfq-error')
   ok(flat(await t.page.locator('#rfq-error').innerText()).includes('Limit 20 zapytań na dobę jest wyczerpany'), 'komunikat o limicie: ' + (await t.page.locator('#rfq-error').innerText()))
   ok(flat(await t.page.locator('h1').first().innerText()) === 'Zapytanie ofertowe', 'po limicie klient zostaje na kroku 3')
-  ok(t.db.mails.length === 1, 'wiadomość po wyczerpaniu limitu')
+  ok(t.db.mails.length === 2, 'wiadomość po wyczerpaniu limitu')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
@@ -1095,6 +1116,47 @@ const savedRfq = (no, producer, user, company, extra = {}) => ({
     total: 540,
   },
   ...extra,
+})
+
+await scenario('klient: „Wyślij” na liście, „Wyślij ponownie” po odrzuceniu, nowy adres BOK i limit 5 prób', async () => {
+  const t = await asClient({ width: 1280, height: 800 }, (db) => {
+    db.mail = true
+    db.bok['pr-b'] = 'bok@producent-b.example'
+    db.rfqSends = [
+      savedRfq('RFQ-20261208-0007-1', 'pr-d', 'u-klient', 'Serwis testowy', { created_at: '2026-12-08T19:10:00Z' }),
+      savedRfq('RFQ-20261208-0007-2', 'pr-b', 'u-klient', 'Serwis testowy', { created_at: '2026-12-08T19:05:00Z', status: 'odrzucone', send_attempts: 1, bok_email: 'bok@producent-b.example' }),
+      savedRfq('RFQ-20261208-0006-1', 'pr-b', 'u-klient', 'Serwis testowy', { status: 'odrzucone', send_attempts: 5, bok_email: 'bok@producent-b.example' }),
+    ]
+  })
+  await t.page.waitForSelector('.card-btn')
+  await t.page.click('.st[aria-label="Moje zapytania"]')
+  await t.page.waitForSelector('.rfq-item')
+  const row = (no) => t.page.locator('.rfq-item', { hasText: no })
+  ok((await t.page.locator('#rfq-mail-off').count()) === 0, 'przy włączonej wysyłce nie ma zdania o wyłączonej wysyłce')
+  const first = row('RFQ-20261208-0007-1').locator('.rfq-act button')
+  ok((await first.innerText()) === 'Wyślij' && (await first.isEnabled()), '„Wyślij” przy niewysłanym zapytaniu')
+  ok((await row('RFQ-20261208-0007-2').locator('.rfq-act button').innerText()) === 'Wyślij ponownie', '„Wyślij ponownie” przy odrzuconym')
+  ok((await row('RFQ-20261208-0006-1').locator('.rfq-act button').count()) === 0 && flat(await row('RFQ-20261208-0006-1').innerText()).includes('limit 5 prób wyczerpany'), 'po 5 próbach bez przycisku')
+  await snap(t, '35-wyslij-z-listy')
+
+  await first.click()
+  await row('RFQ-20261208-0007-1').locator('.rfq-note.ok').waitFor()
+  ok(flat(await row('RFQ-20261208-0007-1').locator('.rfq-note').innerText()) === 'Wysłano na adres part.park@proton.me.', 'potwierdzenie wysyłki z listy')
+  ok(flat(await row('RFQ-20261208-0007-1').innerText()).includes('wysłane e-mailem') && (await row('RFQ-20261208-0007-1').locator('.rfq-act button').count()) === 0, 'po wysyłce stan „wysłane e-mailem” bez przycisku')
+  ok(t.db.mails.length === 1 && t.db.mails[0].number === 'RFQ-20261208-0007-1' && t.db.mails[0].xml.includes('<RfqNumber>RFQ-20261208-0007-1</RfqNumber>'), 'wiadomość z plikami odtworzonymi z bazy')
+
+  await row('RFQ-20261208-0007-2').locator('.rfq-act button').click()
+  await row('RFQ-20261208-0007-2').locator('.rfq-note [role=alert]').waitFor()
+  const fail = flat(await row('RFQ-20261208-0007-2').locator('.rfq-note').innerText())
+  ok(fail.includes('Zapytanie nie zostało wysłane. Serwer poczty odrzucił wiadomość.') && fail.includes('bok@producent-b.example'), 'powód nieudanej wysyłki: ' + fail)
+  // Producent poprawił adres BOK w sekcji „Poczta”: kolejna próba idzie na nowy adres.
+  t.db.bok['pr-b'] = 'part.park@proton.me'
+  await row('RFQ-20261208-0007-2').locator('.rfq-act button').click()
+  await row('RFQ-20261208-0007-2').locator('.rfq-note.ok').waitFor()
+  ok(t.db.mails.length === 2 && t.db.mails[1].to === 'part.park@proton.me' && t.db.rfqSends[1].send_attempts === 3, 'ponowna wysyłka na nowy adres BOK')
+  ok(flat(await t.page.locator('.actbar .act-info').innerText()).includes('nie wysłane: 1'), 'licznik niewysłanych: ' + flat(await t.page.locator('.actbar .act-info').innerText()))
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
 })
 
 await scenario('klient: miniatury w katalogu, znak wodny na modelu i lista „Moje zapytania” ze statusem', async () => {
@@ -1127,7 +1189,11 @@ await scenario('klient: miniatury w katalogu, znak wodny na modelu i lista „Mo
   ok((await row.count()) === 1, 'zapytanie na liście')
   const rowText = flat(await row.innerText())
   ok(rowText.includes('Producent D') && rowText.includes('5 pozycji') && rowText.includes('ok. 1099,40 zł'), 'wiersz zapytania: ' + rowText)
-  ok(rowText.includes('utworzone, bez wysyłki z aplikacji') && rowText.includes('producent: brak informacji'), 'statusy w wierszu: ' + rowText)
+  ok(rowText.includes('nie wysłane') && rowText.includes('producent: brak informacji'), 'statusy w wierszu: ' + rowText)
+  // Bez wysyłki e-mailem „Wyślij” jest widoczny, ale nieaktywny, a powód stoi nad listą.
+  const sendBtn = row.locator('.rfq-act button')
+  ok((await sendBtn.innerText()) === 'Wyślij' && (await sendBtn.isDisabled()), 'nieaktywny „Wyślij” bez wysyłki e-mailem')
+  ok((await sendBtn.getAttribute('aria-describedby')) === 'rfq-mail-off' && flat(await t.page.locator('#rfq-mail-off').innerText()).startsWith('Wysyłka e-mailem z aplikacji jest wyłączona'), 'powód nieaktywnego przycisku')
   await row.locator('.rfq-row').click()
   ok((await row.locator('.rfq-row').getAttribute('aria-expanded')) === 'true' && (await row.locator('.sheet tbody tr').count()) === 5, 'podgląd zapytania z listy')
   const [xml] = await Promise.all([t.page.waitForEvent('download'), row.locator('.done-dl button', { hasText: 'Pobierz XML' }).click()])

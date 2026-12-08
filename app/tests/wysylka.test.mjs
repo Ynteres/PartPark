@@ -143,7 +143,7 @@ test('funkcja wysyłki przejmuje własny numer jeden raz i zapisuje wynik', asyn
   const stan = await jako(token(U.klient), async (tx) => {
     const [r] = (await reserve(tx, [P.D])).rows
     const claim = (await tx.query('select public.claim_rfq_send($1) as c', [r.rfq_number])).rows[0].c
-    assert.deepEqual(claim, { bok_email: 'part.park@proton.me', producer_name: 'Producent D' })
+    assert.deepEqual(claim, { bok_email: 'part.park@proton.me', producer_name: 'Producent D', attempt: 1 })
     // Drugie przejęcie tego samego numeru: odmowa, więc ten sam numer nie wyjdzie dwa razy.
     await tx.exec('savepoint s1')
     await assert.rejects(tx.query('select public.claim_rfq_send($1)', [r.rfq_number]), /nie można wysłać/)
@@ -153,6 +153,51 @@ test('funkcja wysyłki przejmuje własny numer jeden raz i zapisuje wynik', asyn
     return (await tx.query('select status, detail, finished_at is not null as done from public.rfq_sends where rfq_number = $1', [r.rfq_number])).rows[0]
   })
   assert.deepEqual(stan, { status: 'wysłane', detail: 'id wiadomości', done: true })
+})
+
+test('wysyłka później i ponowna: odrzucone albo utknięte zapytanie, aktualny adres BOK, najwyżej 5 prób', async () => {
+  const wynik = await jako(token(U.klient), async (tx) => {
+    const kroki = []
+    const jakoKlient = async () => {
+      await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(token(U.klient))])
+      await tx.exec('set local role authenticated')
+    }
+    const claim = async (no) => (await tx.query('select public.claim_rfq_send($1) as c', [no])).rows[0].c
+    const [r] = (await reserve(tx, [P.D])).rows
+    // Zapytanie sprzed dwóch dni, a producent zmienił w tym czasie adres BOK.
+    await tx.exec('reset role')
+    await tx.query(`update public.rfq_sends set created_at = now() - interval '2 days' where rfq_number = $1`, [r.rfq_number])
+    await tx.query(`update public.producers set bok_email = 'bok-nowy@producent-d.example' where id = $1`, [P.D])
+    await jakoKlient()
+    const c1 = await claim(r.rfq_number)
+    kroki.push(`${c1.attempt}:${c1.bok_email}`)
+    await tx.query('select public.finish_rfq_send($1, false, $2)', [r.rfq_number, 'HTTP 403'])
+    // Utknięta wysyłka: przejęta 6 minut temu i bez wyniku.
+    const c2 = await claim(r.rfq_number)
+    kroki.push(String(c2.attempt))
+    await tx.exec('reset role')
+    await tx.query(`update public.rfq_sends set claimed_at = now() - interval '6 minutes' where rfq_number = $1`, [r.rfq_number])
+    await jakoKlient()
+    for (let i = 0; i < 3; i++) {
+      const c = await claim(r.rfq_number)
+      kroki.push(String(c.attempt))
+      await tx.query('select public.finish_rfq_send($1, false, null)', [r.rfq_number])
+    }
+    await tx.exec('savepoint s1')
+    await assert.rejects(claim(r.rfq_number), (e) => /Limit 5 prób/.test(e.message) && e.hint === 'attempts')
+    await tx.exec('rollback to savepoint s1')
+    // Wysłanego zapytania nie da się wysłać drugi raz.
+    const [w] = (await reserve(tx, [P.B])).rows
+    await claim(w.rfq_number)
+    await tx.query('select public.finish_rfq_send($1, true, null)', [w.rfq_number])
+    await tx.exec('savepoint s2')
+    await assert.rejects(claim(w.rfq_number), /nie można wysłać/)
+    await tx.exec('rollback to savepoint s2')
+    await tx.exec('reset role')
+    const stan = (await tx.query('select status, send_attempts from public.rfq_sends where rfq_number = $1', [r.rfq_number])).rows[0]
+    return { kroki, stan }
+  })
+  assert.deepEqual(wynik, { kroki: ['1:bok-nowy@producent-d.example', '2', '3', '4', '5'], stan: { status: 'odrzucone', send_attempts: 5 } })
 })
 
 test('cudzego numeru nie da się przejąć ani zamknąć', async () => {
