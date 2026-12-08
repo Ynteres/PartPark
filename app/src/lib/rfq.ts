@@ -340,14 +340,41 @@ export async function createRfqs(rfqs: Rfq[]): Promise<Rfq[]> {
 export type SendState = 'utworzone' | 'wysyłanie' | 'wysłane' | 'odrzucone'
 export type OfferState = 'w przygotowaniu' | 'oferta wysłana'
 
-/** Wiersz listy zapytań: zapytanie odtworzone z bazy, stan wysyłki i status od producenta. */
-export type RfqRow = { rfq: Rfq; send: SendState; offer: OfferState | null; offerAt: Date | null }
+/**
+ * Wiersz listy zapytań: zapytanie odtworzone z bazy, stan wysyłki, liczba prób, czas ostatniej próby
+ * i status od producenta.
+ */
+export type RfqRow = {
+  rfq: Rfq
+  send: SendState
+  attempts: number
+  claimedAt: Date | null
+  sentAt: Date | null
+  offer: OfferState | null
+  offerAt: Date | null
+}
 
 export const SEND_LABEL: Record<SendState, string> = {
-  utworzone: 'utworzone, bez wysyłki z aplikacji',
+  utworzone: 'nie wysłane',
   wysyłanie: 'wysyłka w toku',
   wysłane: 'wysłane e-mailem',
-  odrzucone: 'nie wysłane',
+  odrzucone: 'wysyłka nieudana',
+}
+
+/** Najwięcej prób wysyłki jednego zapytania (pilnuje tego baza). */
+export const MAX_ATTEMPTS = 5
+
+/** Komunikat przy przycisku „Wyślij”, dopóki wysyłka e-mailem nie jest włączona. */
+export const MAIL_OFF = 'Wysyłka e-mailem z aplikacji jest wyłączona. Pobierz ZIP i wyślij go na adres biura obsługi klienta.'
+
+/**
+ * Czy klient może wysłać zapytanie z listy: jeszcze nie wysłane, wysyłka nieudana albo wysyłka, która utknęła
+ * na dłużej niż 5 minut; najwyżej 5 prób. To samo sprawdza baza przy przejęciu numeru.
+ */
+export function canSend(row: Pick<RfqRow, 'send' | 'attempts' | 'claimedAt'>, now = Date.now()): boolean {
+  if (row.attempts >= MAX_ATTEMPTS) return false
+  if (row.send === 'utworzone' || row.send === 'odrzucone') return true
+  return row.send === 'wysyłanie' && row.claimedAt !== null && now - row.claimedAt.getTime() > 5 * 60_000
 }
 export const OFFER_STATES: OfferState[] = ['w przygotowaniu', 'oferta wysłana']
 
@@ -358,12 +385,16 @@ type RfqDbRow = {
   status: SendState
   offer_status: OfferState | null
   offer_status_at: string | null
+  send_attempts?: number | null
+  claimed_at?: string | null
+  finished_at?: string | null
   bok_email: string | null
   content: Partial<Content> | null
   producers: { name: string } | null
 }
 
-const ROW = 'rfq_number, producer_id, created_at, status, offer_status, offer_status_at, bok_email, content, producers(name)'
+const ROW =
+  'rfq_number, producer_id, created_at, status, send_attempts, claimed_at, finished_at, offer_status, offer_status_at, bok_email, content, producers(name)'
 
 function fromDb(r: RfqDbRow): RfqRow {
   const c = r.content ?? {}
@@ -378,6 +409,9 @@ function fromDb(r: RfqDbRow): RfqRow {
       form: { ...formFrom(null), ...(c.form ?? {}) },
     },
     send: r.status,
+    attempts: r.send_attempts ?? 0,
+    claimedAt: r.claimed_at ? new Date(r.claimed_at) : null,
+    sentAt: r.status === 'wysłane' && r.finished_at ? new Date(r.finished_at) : null,
     offer: r.offer_status,
     offerAt: r.offer_status_at ? new Date(r.offer_status_at) : null,
   }
@@ -401,7 +435,8 @@ export async function setOfferStatus(no: string, status: OfferState | null): Pro
   if (error) throw error
 }
 
-export type Delivery = { ok: true } | { ok: false; reason: string }
+/** Wynik wysyłki; `to` to adres BOK, na który funkcja wysłała (albo próbowała wysłać) wiadomość. */
+export type Delivery = { ok: true; to?: string | null } | { ok: false; reason: string; to?: string | null }
 
 function base64(bytes: Uint8Array) {
   let bin = ''
@@ -418,12 +453,29 @@ export async function sendRfq(r: Rfq, pdf: Uint8Array): Promise<Delivery> {
     const { data, error } = await supabase.functions.invoke(FN, {
       body: { number: r.no, pdf: base64(pdf), xml: rfqXml(r), replyTo: r.form.email.trim() },
     })
-    const answer = data as { ok?: boolean; reason?: string } | null
-    if (error || !answer) return { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }
-    return answer.ok ? { ok: true } : { ok: false, reason: answer.reason ?? 'Serwer poczty odrzucił wiadomość.' }
+    let answer = data as { ok?: boolean; reason?: string; to?: string | null } | null
+    // Odmowa funkcji (np. wyczerpany limit prób) przychodzi z kodem błędu HTTP, a powód jest w treści odpowiedzi.
+    const context = (error as { context?: unknown } | null)?.context
+    if (error && context instanceof Response) answer = await context.json().catch(() => null)
+    if (!answer || (error && !answer.reason)) return { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }
+    return answer.ok ? { ok: true, to: answer.to } : { ok: false, reason: answer.reason ?? 'Serwer poczty odrzucił wiadomość.', to: answer.to }
   } catch {
     return { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }
   }
+}
+
+/**
+ * Wysyłka zapytania, które jest już w bazie: plik PDF z treści zapytania, potem funkcja wysyłki.
+ * Adres BOK bierze funkcja z bazy, więc przeglądarka go nie sprawdza.
+ */
+export async function sendStored(r: Rfq): Promise<Delivery> {
+  let pdf: Uint8Array
+  try {
+    pdf = await rfqPdfOf(r)
+  } catch {
+    return { ok: false, reason: 'Nie udało się przygotować pliku PDF.' }
+  }
+  return sendRfq(r, pdf)
 }
 
 /** Pobranie pliku przez przeglądarkę. Adres pliku żyje kilka sekund i nie wychodzi poza kartę. */
