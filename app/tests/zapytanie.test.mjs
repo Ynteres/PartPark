@@ -72,15 +72,15 @@ const DANE = 'company_name, contact_person, tax_id, phone, contact_email, delive
 test('klient widzi adresy BOK producentów opublikowanych produktów', async () => {
   const rows = await jako(token(U.klient), async (tx) => (await tx.query('select name, bok_email from public.producers order by name')).rows)
   assert.deepEqual(rows, [
-    { name: 'Producent B', bok_email: 'bok@producent-b.example' },
-    { name: 'Producent C', bok_email: 'bok@producent-c.example' },
-    { name: 'Producent D', bok_email: 'bok@producent-d.example' },
+    { name: 'Producent B', bok_email: 'part.park@proton.me' },
+    { name: 'Producent C', bok_email: 'part.park@proton.me' },
+    { name: 'Producent D', bok_email: 'part.park@proton.me' },
   ])
 })
 
 test('producent widzi adres BOK tylko swojego producenta, konto bez roli i bez drugiego składnika nic', async () => {
   const producent = await jako(token(U.producentD), async (tx) => (await tx.query('select name, bok_email from public.producers')).rows)
-  assert.deepEqual(producent, [{ name: 'Producent D', bok_email: 'bok@producent-d.example' }])
+  assert.deepEqual(producent, [{ name: 'Producent D', bok_email: 'part.park@proton.me' }])
   for (const claims of [token(U.bezRoli), token(U.klient, 'aal1')]) {
     const rows = await jako(claims, async (tx) => (await tx.query('select bok_email from public.producers')).rows)
     assert.equal(rows.length, 0)

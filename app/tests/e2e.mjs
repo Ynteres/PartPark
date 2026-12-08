@@ -61,11 +61,12 @@ const jwt = (user, aal) => {
   const payload = { sub: user.id, email: user.email, role: 'authenticated', aal, amr: [{ method: 'password', timestamp: now }], iat: now, exp: now + 3600, session_id: 's-' + user.id }
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.podpis`
 }
+// W wersji demo adres BOK jest wspólny: skrzynka platformy part.park@proton.me (decyzja z 2026-12-08).
 // Producent C nie ma adresu BOK: tak wygląda producent, któremu administrator jeszcze go nie wpisał.
 const PRODUCERS = [
-  { id: 'pr-b', name: 'Producent B', bok_email: 'bok@producent-b.example' },
+  { id: 'pr-b', name: 'Producent B', bok_email: 'part.park@proton.me' },
   { id: 'pr-c', name: 'Producent C', bok_email: null },
-  { id: 'pr-d', name: 'Producent D', bok_email: 'bok@producent-d.example' },
+  { id: 'pr-d', name: 'Producent D', bok_email: 'part.park@proton.me' },
 ]
 // Domyślne dane firmy konta klienta, wpisane przez administratora PartPark. Dane fikcyjne, bez osób i adresów.
 const COMPANY = {
@@ -778,7 +779,7 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   await toRfq(t)
   ok((await now()).startsWith('Krok 3 z 4 · Zapytanie'), 'pasek kroków: ' + (await now()))
   ok((await t.page.locator('.ord-part').count()) === 1 && (await t.page.locator('.ord-kit').count()) === 4, 'pozycje: ' + (await t.page.locator('.ord-part, .ord-kit').count()))
-  ok(flat(await t.page.locator('.ord-pr').innerText()) === 'Producent D · zapytanie trafi na bok@producent-d.example', 'wiersz producenta: ' + flat(await t.page.locator('.ord-pr').innerText()))
+  ok(flat(await t.page.locator('.ord-pr').innerText()) === 'Producent D · zapytanie trafi na part.park@proton.me', 'wiersz producenta: ' + flat(await t.page.locator('.ord-pr').innerText()))
   ok(flat(await t.page.locator('.ord-prod').innerText()) === 'Pompa odśrodkowa HT 50-160 HT-50-160 · sBoM v4', 'wiersz produktu: ' + flat(await t.page.locator('.ord-prod').innerText()))
   ok(flat(await t.page.locator('.grand').innerText()) === 'Szacunkowo netto 1099,40 zł', 'suma: ' + flat(await t.page.locator('.grand').innerText()))
   ok(flat(await t.page.locator('.ord-count').innerText()) === '5 indeksów · 1 zapytanie · bez VAT i dostawy', 'liczniki: ' + flat(await t.page.locator('.ord-count').innerText()))
@@ -823,7 +824,7 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   ok(/^RFQ-\d{8}-\d{4}-1$/.test(no), 'numer zapytania: ' + no)
   ok(flat(await t.page.locator('h1').innerText()) === `Zapytanie ${no} jest gotowe`, 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
   ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka z aplikacji dojdzie w następnej wersji'), 'zdanie o wysyłce')
-  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: bok@producent-d.example · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
+  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: part.park@proton.me · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
   ok((await t.page.locator('.done [role=alert]').count()) === 0, 'ostrzeżenie o braku adresu BOK')
 
   // US6 K2: podgląd PDF i XML z tymi samymi pozycjami i sumą.
@@ -835,7 +836,7 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   await t.page.click('.done-bar .seg-btns button:has-text("XML")')
   const xml = await t.page.locator('.xml').innerText()
   ok((xml.match(/<Line /g) ?? []).length === 5 && xml.includes('<IndicativeNetTotal>1099.40</IndicativeNetTotal>'), 'XML: pozycje albo suma')
-  ok(xml.includes(`<RfqNumber>${no}</RfqNumber>`) && xml.includes('<CustomerServiceEmail>bok@producent-d.example</CustomerServiceEmail>') && xml.includes('<DeliveryAddress>Hala 3, zakład testowy</DeliveryAddress>'), 'XML: numer, adres BOK albo adres dostawy')
+  ok(xml.includes(`<RfqNumber>${no}</RfqNumber>`) && xml.includes('<CustomerServiceEmail>part.park@proton.me</CustomerServiceEmail>') && xml.includes('<DeliveryAddress>Hala 3, zakład testowy</DeliveryAddress>'), 'XML: numer, adres BOK albo adres dostawy')
   ok(xml.includes('<Line number="2" type="kit" parentLine="1" required="true">') && xml.includes('nodeId="imp"/>') && xml.includes('nodeId="mseal"/>'), 'XML: komplet albo element modelu')
 
   // US6 K3: ZIP z XML i PDF, nazwa z numerem zapytania. PDF z polskimi znakami.
@@ -855,7 +856,7 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   if (text === null) console.log('  (pominięto: brak programu pdftotext)')
   else {
     const one = flat(text)
-    for (const want of ['Zapytanie ofertowe', no, 'Wirnik Ø160, brąz', 'Uszczelnienie mechaniczne Ø32 SiC/SiC/EPDM', 'Nakrętka wirnika M12 (komplet do poz. 1)', 'Dostawa: Hala 3, zakład testowy', 'bok@producent-d.example', 'Szacunkowa wartość netto: 1099,40 zł', 'Ceny są poglądowe i nie stanowią oferty handlowej.'])
+    for (const want of ['Zapytanie ofertowe', no, 'Wirnik Ø160, brąz', 'Uszczelnienie mechaniczne Ø32 SiC/SiC/EPDM', 'Nakrętka wirnika M12 (komplet do poz. 1)', 'Dostawa: Hala 3, zakład testowy', 'part.park@proton.me', 'Szacunkowa wartość netto: 1099,40 zł', 'Ceny są poglądowe i nie stanowią oferty handlowej.'])
       ok(one.includes(want), 'w tekście PDF brakuje: ' + want)
   }
   ok((await download('Pobierz PDF')).name === no + '.pdf', 'nazwa PDF')
@@ -887,13 +888,13 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   await t.ctx.close()
 })
 
-await scenario('klient: części dwóch producentów to dwa zapytania z różnymi adresami BOK', async () => {
+await scenario('klient: części dwóch producentów to dwa zapytania, także gdy adres BOK jest wspólny', async () => {
   const t = await asClient({ width: 1280, height: 800 })
   await pick(t, 'Wózek paletowy', 'Dyszel z uchwytem')
   await pick(t, 'Pompa odśrodkowa', 'Wirnik')
   await toRfq(t)
   const heads = (await t.page.locator('.ord-pr').allInnerTexts()).map(flat)
-  ok(heads.length === 2 && heads[0].includes('Producent B') && heads[0].includes('bok@producent-b.example') && heads[1].includes('Producent D') && heads[1].includes('bok@producent-d.example'), 'grupy producentów: ' + heads.join(' / '))
+  ok(heads.length === 2 && heads[0].includes('Producent B') && heads[0].includes('part.park@proton.me') && heads[1].includes('Producent D') && heads[1].includes('part.park@proton.me'), 'grupy producentów: ' + heads.join(' / '))
   const sums = (await t.page.locator('.ord-sums div').allInnerTexts()).map(flat)
   ok(sums.length === 2 && sums.every((x) => x.includes('ok. ')), 'sumy producentów: ' + sums.join(' / '))
   ok(flat(await t.page.locator('.ord-count').innerText()).includes('2 zapytania'), 'liczba zapytań: ' + flat(await t.page.locator('.ord-count').innerText()))
@@ -904,10 +905,10 @@ await scenario('klient: części dwóch producentów to dwa zapytania z różnym
   ok((await tabs.allInnerTexts()).join('|') === 'Producent B|Producent D', 'zakładki producentów: ' + (await tabs.allInnerTexts()).join('|'))
   const meta = async () => flat(await t.page.locator('.done-meta').innerText())
   const first = await meta()
-  ok(/^Do: bok@producent-b\.example · numer: RFQ-\d{8}-\d{4}-1/.test(first), 'pierwsze zapytanie: ' + first)
+  ok(/^Do: part\.park@proton\.me · numer: RFQ-\d{8}-\d{4}-1/.test(first), 'pierwsze zapytanie: ' + first)
   await tabs.nth(1).click()
   const second = await meta()
-  ok(/^Do: bok@producent-d\.example · numer: RFQ-\d{8}-\d{4}-2/.test(second), 'drugie zapytanie: ' + second)
+  ok(/^Do: part\.park@proton\.me · numer: RFQ-\d{8}-\d{4}-2/.test(second), 'drugie zapytanie: ' + second)
   ok(first.split(' · ')[1].slice(0, -2) === second.split(' · ')[1].slice(0, -2), 'numery zapytań z jednego utworzenia mają różny rdzeń')
   ok((await t.page.locator('.sheet tbody tr').count()) === 5, 'podgląd drugiego zapytania: pozycje pompy')
   await snap(t, '25-potwierdzenie-dwa-zapytania')

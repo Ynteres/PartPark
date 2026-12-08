@@ -60,7 +60,7 @@ before(async () => {
   await wykonaj(pliki.slice(0, pliki.indexOf(PRZEJSCIE)))
   // seed.sql pasuje do schematu po wszystkich migracjach. Tu baza jest w stanie sprzed migracji ról,
   // więc bez kolumny adresu BOK (dochodzi później, w migracji zapytania): wiersze producentów bez tego pola.
-  const seed = readFileSync(join(root, 'seed.sql'), 'utf8').replace('(name, bok_email)', '(name)').replace(/, 'bok@[^']+'\)/g, ')')
+  const seed = readFileSync(join(root, 'seed.sql'), 'utf8').replace('(name, bok_email)', '(name)').replace(/, '[^',]+@[^',]+'\)/g, ')')
   await db.exec(seed)
   await db.exec(`
     insert into auth.users (id, email) values
