@@ -79,8 +79,31 @@ function occtWithoutEval(): Plugin {
 }
 
 // https://vite.dev/config/
+/** Teksty licencji bibliotek i kroju pliku PDF zapytania, podawane pod adresem /licenses/ obok licencji konwertera STEP. */
+function pdfLicenses(): Plugin {
+  const files: [string, string][] = [
+    ['license.jspdf.txt', './node_modules/jspdf/LICENSE'],
+    ['license.fflate.txt', './node_modules/fflate/LICENSE'],
+    ['license.dejavu.txt', './src/fonts/LICENSE-DejaVu.txt'],
+  ]
+  return {
+    name: 'partpark-pdf-licenses',
+    apply: 'build',
+    generateBundle() {
+      for (const [name, from] of files)
+        this.emitFile({ type: 'asset', fileName: 'licenses/' + name, source: readFileSync(fileURLToPath(new URL(from, import.meta.url))) })
+    },
+  }
+}
+
+// jsPDF (plik PDF zapytania) wczytuje te biblioteki tylko dla funkcji, których aplikacja nie używa.
+const JSPDF_UNUSED = ['html2canvas', 'dompurify', 'canvg']
+
 export default defineConfig({
-  plugins: [occtWithoutEval(), react()],
+  plugins: [occtWithoutEval(), pdfLicenses(), react()],
+  resolve: {
+    alias: JSPDF_UNUSED.map((name) => ({ find: new RegExp(`^${name}$`), replacement: fileURLToPath(new URL('./src/lib/jspdfBezDodatkow.ts', import.meta.url)) })),
+  },
   build: {
     // Żaden plik nie jest wklejany do CSS jako „data:”, bo Content-Security-Policy pozwala na kroje tylko z własnej domeny.
     assetsInlineLimit: 0,
