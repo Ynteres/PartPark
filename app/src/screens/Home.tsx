@@ -104,7 +104,7 @@ export function Home({ userId, email, onSignOut }: { userId: string; email: stri
     return (
       <div className="app fit">
         {header}
-        {role === 'producent' && data?.producerId ? <Studio key="producent" producerId={data.producerId} /> : <Client key="klient" />}
+        {role === 'producent' && data?.producerId ? <Studio key="producent" producerId={data.producerId} /> : <Client key="klient" userId={userId} />}
       </div>
     )
   }

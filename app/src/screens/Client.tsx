@@ -2,15 +2,19 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { datePl, kitOf, kitPartIds, kitSum, loadModel, loadProducts, summary, zl } from '../lib/catalog'
 import type { Model, Part, Product, Selection } from '../lib/catalog'
+import { buildRfqs, emailOk, formFrom, groups, loadDefaults, loadProducers, missing, plural, REQUIRED } from '../lib/rfq'
+import type { Defaults, ProducerInfo, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
+import { Confirmation, RequestStep } from './Request'
+import type { RfqPane } from './Request'
 
 // Model 3D jest w osobnej paczce: przeglądarka pobiera ją dopiero po otwarciu produktu.
 const Viewer = lazy(() => import('../viewer/Viewer'))
 
-type Step = 'products' | 'parts'
+type Step = 'products' | 'parts' | 'rfq' | 'done'
 type Pane = 'model' | 'list' | 'sel'
 
-const STEPS: { id: Step | 'rfq' | 'done'; label: string }[] = [
+const STEPS: { id: Step; label: string }[] = [
   { id: 'products', label: 'Produkt' },
   { id: 'parts', label: 'Części' },
   { id: 'rfq', label: 'Zapytanie' },
@@ -20,8 +24,11 @@ const STEPS: { id: Step | 'rfq' | 'done'; label: string }[] = [
 const sbom = (p: Product) =>
   p.sbomVersion && p.sbomDate ? `sBoM v${p.sbomVersion} · ${datePl(p.sbomDate)}` : ''
 
-/** Ścieżka klienta. Zbudowane kroki: Produkt i Części. Zapytanie i Potwierdzenie dochodzą w następnym etapie. */
-export function Client() {
+/**
+ * Ścieżka klienta: Produkt → Części → Zapytanie → Potwierdzenie.
+ * Zapytanie powstaje jako pliki PDF i XML do pobrania; wysyłka e-mailem do BOK dojdzie w następnym etapie.
+ */
+export function Client({ userId }: { userId: string }) {
   const [products, setProducts] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [step, setStep] = useState<Step>('products')
@@ -33,6 +40,13 @@ export function Client() {
   const [kitOpen, setKitOpen] = useState(false)
   const [exploded, setExploded] = useState(false)
   const [pane, setPane] = useState<Pane>('model')
+  const [defaults, setDefaults] = useState<Defaults | null>(null)
+  const [form, setForm] = useState<RfqForm | null>(null)
+  const [producers, setProducers] = useState<Map<string, ProducerInfo>>(new Map())
+  const [rfqs, setRfqs] = useState<Rfq[] | null>(null)
+  const [rfqPane, setRfqPane] = useState<RfqPane>('items')
+  const [formError, setFormError] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     let current = true
@@ -40,10 +54,41 @@ export function Client() {
       (p) => current && setProducts(p),
       () => current && setError(MSG.dataFailed),
     )
+    loadDefaults(userId).then((d) => current && setDefaults(d))
     return () => {
       current = false
     }
-  }, [])
+  }, [userId])
+
+  // Producenci zaznaczonych części: nazwa i adres BOK do zapytania. Bez adresu zapytanie też powstaje.
+  const producerIds = useMemo(
+    () => [...new Set([...selection.values()].map((pid) => models.get(pid)?.product.producerId).filter((id): id is string => Boolean(id)))],
+    [models, selection],
+  )
+  const toLoad = (step === 'rfq' || step === 'done' ? producerIds.filter((id) => !producers.has(id)) : []).join(',')
+  useEffect(() => {
+    if (!toLoad) return
+    let current = true
+    const ids = toLoad.split(',')
+    const fallback = (id: string): ProducerInfo => {
+      const p = [...models.values()].find((m) => m.product.producerId === id)?.product
+      return { id, name: p?.producer ?? '', bok: null }
+    }
+    const put = (list: ProducerInfo[]) =>
+      current &&
+      setProducers((m) => {
+        const next = new Map(m)
+        for (const id of ids) next.set(id, list.find((p) => p.id === id) ?? fallback(id))
+        return next
+      })
+    loadProducers(ids).then(put, () => put([]))
+    return () => {
+      current = false
+    }
+  }, [toLoad, models])
+
+  const shownForm = form ?? formFrom(defaults)
+  const list = useMemo(() => groups(models, selection, producers), [models, selection, producers])
 
   const model = openId ? (models.get(openId) ?? null) : null
   const total = useMemo(() => summary(models, selection), [models, selection])
@@ -86,6 +131,7 @@ export function Client() {
     })
     setLast(selection.has(partId) ? null : partId)
     setKitOpen(false)
+    setRfqs(null)
   }
 
   function remove(partId: string) {
@@ -96,6 +142,53 @@ export function Client() {
     })
     if (last === partId) setLast(null)
     setKitOpen(false)
+    setRfqs(null)
+  }
+
+  // Zmiana danych po utworzeniu zapytania unieważnia pliki: krok „Potwierdzenie” wraca do stanu „po utworzeniu”.
+  function setField<K extends keyof RfqForm>(key: K, value: RfqForm[K]) {
+    setForm((f) => ({ ...(f ?? formFrom(defaults)), [key]: value }))
+    setRfqs(null)
+    if (invalid.has(key)) {
+      const next = new Set(invalid)
+      next.delete(key)
+      setInvalid(next)
+    }
+  }
+
+  function toRequest() {
+    setRfqPane('items')
+    setStep('rfq')
+  }
+
+  function create() {
+    const empty = missing(shownForm)
+    const bad = empty.length ? REQUIRED.filter(([, label]) => empty.includes(label)).map(([k]) => k as string) : emailOk(shownForm.email) ? [] : ['email']
+    if (bad.length) {
+      setFormError(empty.length ? `Uzupełnij pola: ${empty.join(', ')}.` : 'Wpisz poprawny adres e-mail.')
+      setInvalid(new Set(bad))
+      setRfqPane('form')
+      requestAnimationFrame(() => document.getElementById('f-' + bad[0])?.focus())
+      return
+    }
+    setFormError(null)
+    setInvalid(new Set())
+    setForm(shownForm)
+    setRfqs(buildRfqs(list, models, shownForm))
+    setStep('done')
+  }
+
+  // „Nowe zapytanie”: czyste zaznaczenie i formularz z danymi domyślnymi. Wczytane modele zostają.
+  function startOver() {
+    setSelection(new Map())
+    setRfqs(null)
+    setForm(null)
+    setFormError(null)
+    setInvalid(new Set())
+    setLast(null)
+    setKitOpen(false)
+    setRfqPane('items')
+    setStep('products')
   }
 
   const current = STEPS.findIndex((s) => s.id === step)
@@ -107,17 +200,23 @@ export function Client() {
       <nav className="stepper" aria-label="Etapy pracy">
         <ol>
           {STEPS.map((s, i) => {
-            const built = s.id === 'products' || s.id === 'parts'
-            const enabled = s.id === 'products' || (s.id === 'parts' && model !== null)
+            const why =
+              s.id === 'parts' && !model
+                ? 'Najpierw wybierz produkt'
+                : s.id === 'rfq' && !total.parts
+                  ? 'Najpierw zaznacz co najmniej jedną część'
+                  : s.id === 'done' && !rfqs
+                    ? 'Najpierw utwórz zapytanie'
+                    : null
             return (
               <li key={s.id}>
                 <button
                   type="button"
                   className="st"
                   aria-current={s.id === step ? 'step' : undefined}
-                  disabled={!enabled}
-                  title={built ? undefined : 'Ten etap dojdzie w następnej wersji aplikacji'}
-                  onClick={() => built && setStep(s.id as Step)}
+                  disabled={why !== null}
+                  title={why ?? undefined}
+                  onClick={() => (s.id === 'rfq' ? toRequest() : setStep(s.id))}
                 >
                   <span className="st-n">{i + 1}</span>
                   <span className="st-l">{s.label}</span>
@@ -131,6 +230,8 @@ export function Client() {
             Krok {current + 1} z {STEPS.length} · {STEPS[current].label}
           </b>
           {step === 'parts' && model ? ` · ${model.product.name}` : ''}
+          {step === 'rfq' ? ` · szacunkowo netto ok. ${zl(total.net)}` : ''}
+          {step === 'done' && rfqs ? ` · ${rfqs.map((r) => r.no).join(', ')}` : ''}
         </p>
         <p className="st-count" aria-live="polite">
           Zaznaczone: <b>{total.parts}</b>
@@ -272,15 +373,52 @@ export function Client() {
         </main>
       )}
 
+      {step === 'rfq' && (
+        <RequestStep
+          list={list}
+          net={total.net}
+          indices={total.indices}
+          form={shownForm}
+          onField={setField}
+          error={formError}
+          invalid={invalid}
+          pane={rfqPane}
+          onPane={setRfqPane}
+        />
+      )}
+
+      {step === 'done' && rfqs && <Confirmation rfqs={rfqs} />}
+
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'parts' ? (
           <button type="button" className="secondary" onClick={() => setStep('products')}>
             ← Produkt
           </button>
+        ) : step === 'rfq' ? (
+          <button type="button" className="secondary" disabled={!model} onClick={() => setStep('parts')}>
+            ← Części
+          </button>
+        ) : step === 'done' ? (
+          <button type="button" className="secondary" onClick={toRequest}>
+            ← Zapytanie
+          </button>
         ) : (
           <span />
         )}
-        {step === 'products' ? (
+        {step === 'rfq' ? (
+          <p className="act-info">
+            <b>Szacunkowo netto ok. {zl(total.net)}</b>
+            <small>
+              {plural(total.indices, 'indeks', 'indeksy', 'indeksów')} · {plural(list.length, 'zapytanie', 'zapytania', 'zapytań')} · ceny
+              poglądowe, to nie oferta
+            </small>
+          </p>
+        ) : step === 'done' && rfqs ? (
+          <p className="act-info">
+            <b>{rfqs.length === 1 ? `Zapytanie ${rfqs[0].no}` : `Zapytania: ${rfqs.length}`}</b>
+            <small>ostateczną ofertę prześle biuro obsługi klienta</small>
+          </p>
+        ) : step === 'products' ? (
           <p className="act-info">
             <b>Wybierz produkt z katalogu</b>
             <small>{model ? `otwarty: ${model.product.name}` : 'kliknij kartę produktu'}</small>
@@ -308,18 +446,29 @@ export function Client() {
           >
             Dalej: części
           </button>
-        ) : (
+        ) : step === 'parts' ? (
           <button
             type="button"
             className="primary"
-            disabled
-            title={
-              total.parts
-                ? 'Ekran zapytania ofertowego dojdzie w następnej wersji aplikacji'
-                : 'Najpierw zaznacz co najmniej jedną część'
-            }
+            disabled={!total.parts}
+            title={total.parts ? undefined : 'Najpierw zaznacz co najmniej jedną część'}
+            onClick={toRequest}
           >
             Dalej: zapytanie
+          </button>
+        ) : step === 'rfq' ? (
+          <button
+            type="button"
+            className="primary"
+            disabled={!list.length || toLoad !== ''}
+            title={toLoad !== '' ? 'Wczytuję adresy producentów…' : undefined}
+            onClick={create}
+          >
+            Utwórz zapytanie ofertowe
+          </button>
+        ) : (
+          <button type="button" className="secondary act-main" onClick={startOver}>
+            Nowe zapytanie
           </button>
         )}
       </footer>
