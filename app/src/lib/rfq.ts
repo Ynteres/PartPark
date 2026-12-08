@@ -312,21 +312,93 @@ export async function mailReady(): Promise<boolean> {
   }
 }
 
-export type Reserved = { producerId: string; no: string; bok: string | null }
-
-/** Wyczerpany limit 20 wysyłek na dobę (baza zwraca wskazówkę `limit`). */
+/** Wyczerpany limit 20 zapytań na dobę (baza zwraca wskazówkę `limit`). */
 export class LimitError extends Error {}
 
-/** Rezerwacja numerów w bazie: jeden na producenta, w podanej kolejności, z adresem BOK zapisanym w bazie. */
-export async function reserveRfqs(producerIds: string[]): Promise<Reserved[]> {
-  const { data, error } = await supabase.rpc('reserve_rfqs', { p_producers: producerIds })
+/** Treść zapytania zapisana w bazie: z niej lista zapytań odtwarza podgląd i pliki. */
+type Content = { date: string; form: RfqForm; lines: RfqLine[]; total: number }
+
+/**
+ * Zapis zapytań w bazie (jedno na producenta) przed podglądem i wysyłką. Baza nadaje numery, podaje adres BOK
+ * producenta i pilnuje limitu 20 zapytań na konto w ciągu doby. Wynik: te same zapytania z numerami z bazy.
+ */
+export async function createRfqs(rfqs: Rfq[]): Promise<Rfq[]> {
+  const items = rfqs.map((r) => ({
+    producer_id: r.producer.id,
+    content: { date: r.date.toISOString(), form: r.form, lines: r.lines, total: r.total } satisfies Content,
+  }))
+  const { data, error } = await supabase.rpc('create_rfqs', { p_items: items })
   if (error) throw error.hint === 'limit' ? new LimitError(error.message) : error
   const rows = data as { producer_id: string; rfq_number: string; bok_email: string | null }[]
-  return producerIds.map((id) => {
-    const row = rows.find((r) => r.producer_id === id)
+  return rfqs.map((r) => {
+    const row = rows.find((x) => x.producer_id === r.producer.id)
     if (!row) throw new Error('Brak numeru zapytania dla producenta.')
-    return { producerId: id, no: row.rfq_number, bok: row.bok_email }
+    return { ...r, no: row.rfq_number, producer: { ...r.producer, bok: row.bok_email } }
   })
+}
+
+export type SendState = 'utworzone' | 'wysyłanie' | 'wysłane' | 'odrzucone'
+export type OfferState = 'w przygotowaniu' | 'oferta wysłana'
+
+/** Wiersz listy zapytań: zapytanie odtworzone z bazy, stan wysyłki i status od producenta. */
+export type RfqRow = { rfq: Rfq; send: SendState; offer: OfferState | null; offerAt: Date | null }
+
+export const SEND_LABEL: Record<SendState, string> = {
+  utworzone: 'utworzone, bez wysyłki z aplikacji',
+  wysyłanie: 'wysyłka w toku',
+  wysłane: 'wysłane e-mailem',
+  odrzucone: 'nie wysłane',
+}
+export const OFFER_STATES: OfferState[] = ['w przygotowaniu', 'oferta wysłana']
+
+type RfqDbRow = {
+  rfq_number: string
+  producer_id: string
+  created_at: string
+  status: SendState
+  offer_status: OfferState | null
+  offer_status_at: string | null
+  bok_email: string | null
+  content: Partial<Content> | null
+  producers: { name: string } | null
+}
+
+const ROW = 'rfq_number, producer_id, created_at, status, offer_status, offer_status_at, bok_email, content, producers(name)'
+
+function fromDb(r: RfqDbRow): RfqRow {
+  const c = r.content ?? {}
+  const lines = Array.isArray(c.lines) ? c.lines : []
+  return {
+    rfq: {
+      no: r.rfq_number,
+      date: new Date(c.date ?? r.created_at),
+      producer: { id: r.producer_id, name: r.producers?.name ?? '', bok: r.bok_email },
+      lines,
+      total: typeof c.total === 'number' ? c.total : lines.reduce((s, l) => s + l.price * l.qty, 0),
+      form: { ...formFrom(null), ...(c.form ?? {}) },
+    },
+    send: r.status,
+    offer: r.offer_status,
+    offerAt: r.offer_status_at ? new Date(r.offer_status_at) : null,
+  }
+}
+
+/**
+ * Lista zapytań, najnowsze na górze (do 100). Klient pyta o swoje zapytania (`user`), producent o zapytania
+ * do swojego producenta (`producer`): konto z kilkoma rolami widzi w bazie jedne i drugie.
+ */
+export async function listRfqs(by: { user: string } | { producer: string }): Promise<RfqRow[]> {
+  const query = supabase.from('rfq_sends').select(ROW)
+  const filtered = 'user' in by ? query.eq('user_id', by.user) : query.eq('producer_id', by.producer)
+  const { data, error } = await filtered.order('created_at', { ascending: false }).limit(100)
+  if (error) throw error
+  return (data as unknown as RfqDbRow[]).map(fromDb)
+}
+
+/** Status od producenta. Baza przyjmie go tylko od producenta, do którego jest zapytanie. */
+export async function setOfferStatus(no: string, status: OfferState | null): Promise<void> {
+  const { error } = await supabase.rpc('set_offer_status', { p_number: no, p_status: status })
+  if (error) throw error
 }
 
 export type Delivery = { ok: true } | { ok: false; reason: string }

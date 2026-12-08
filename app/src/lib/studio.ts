@@ -128,6 +128,12 @@ export async function publish(productId: string): Promise<number> {
   return Number(data)
 }
 
+/** Miniatura produktu do katalogu. Baza przyjmie ją tylko od producenta tego produktu. */
+export async function saveThumbnail(productId: string, thumbnail: string): Promise<void> {
+  const { error } = await supabase.rpc('set_product_thumbnail', { p_product: productId, p_thumbnail: thumbnail })
+  if (error) throw error
+}
+
 export async function addServiceItem(producerId: string, code: string, name: string, price: number): Promise<ServiceItem> {
   const { data, error } = await supabase
     .from('service_items')

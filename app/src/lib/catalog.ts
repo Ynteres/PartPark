@@ -43,6 +43,8 @@ export type Product = {
   producer: string
   sbomVersion: number | null
   sbomDate: string | null
+  /** Miniatura do katalogu (obraz w adresie data:), z napisem o AI. Brak, dopóki producent jej nie zapisze. */
+  thumbnail?: string | null
 }
 
 export type Model = { product: Product; parts: Part[]; byId: Map<string, Part> }
@@ -57,6 +59,7 @@ type ProductRow = {
   producer_id: string
   sbom_version: number | null
   sbom_published_on: string | null
+  thumbnail: string | null
   producers: { name: string } | null
 }
 
@@ -67,7 +70,7 @@ type ProductRow = {
 export async function loadProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
-    .select('id, code, name, producer_id, sbom_version, sbom_published_on, producers(name)')
+    .select('id, code, name, producer_id, sbom_version, sbom_published_on, thumbnail, producers(name)')
     .not('sbom_version', 'is', null)
     .order('name')
   if (error) throw error
@@ -79,6 +82,7 @@ export async function loadProducts(): Promise<Product[]> {
     producer: p.producers?.name ?? '',
     sbomVersion: p.sbom_version,
     sbomDate: p.sbom_published_on,
+    thumbnail: p.thumbnail,
   }))
 }
 
