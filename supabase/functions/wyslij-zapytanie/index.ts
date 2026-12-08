@@ -6,9 +6,9 @@
 //   POST → { number, pdf, xml, replyTo } → { ok, to, reason? }
 //
 // Adresata nie podaje przeglądarka: funkcja przejmuje numer zapytania w bazie (public.claim_rfq_send, z tokenem
-// klienta) i dostaje adres BOK zapisany przy rezerwacji numeru. Baza pilnuje, że numer należy do tego konta,
-// że wychodzi tylko raz i że konto ma drugi składnik; limit 20 wysyłek na dobę liczy rezerwacja (public.reserve_rfqs).
-// Funkcja nie używa klucza serwisowego.
+// klienta) i dostaje aktualny adres BOK producenta. Baza pilnuje, że numer należy do tego konta, że wysłane
+// zapytanie nie wychodzi drugi raz, że jedno zapytanie ma najwyżej 5 prób i że konto ma drugi składnik; limit
+// 20 zapytań na dobę liczy tworzenie zapytań (public.create_rfqs). Funkcja nie używa klucza serwisowego.
 //
 // Wiadomość wysyła usługa pocztowa z API (Resend). Pole „Odpowiedz do” to e-mail klienta z formularza
 // i skrzynka platformy part.park@proton.me (decyzja właściciela PartPark z 2026-12-08).
@@ -107,12 +107,15 @@ Deno.serve(async (req) => {
     return json(400, { ok: false, reason: 'Błędne dane zapytania.' })
   }
 
-  let claim: { bok_email: string | null; producer_name: string }
+  let claim: { bok_email: string | null; producer_name: string; attempt?: number }
   try {
     claim = await rpc(req, 'claim_rfq_send', { p_number: number })
   } catch (e) {
     console.error(String(e))
-    return json(403, { ok: false, reason: 'Tego zapytania nie można wysłać.' })
+    const reason = String(e).includes('"hint":"attempts"')
+      ? 'Limit 5 prób wysyłki tego zapytania jest wyczerpany.'
+      : 'Tego zapytania nie można wysłać.'
+    return json(403, { ok: false, reason })
   }
   const to = claim.bok_email
   const finish = (sent: boolean, detail: string) =>
@@ -127,7 +130,7 @@ Deno.serve(async (req) => {
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': number },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `${number}-${claim.attempt ?? 1}` },
       body: JSON.stringify({
         from: Deno.env.get('RFQ_FROM') ?? 'PartPark <onboarding@resend.dev>',
         to: [to],
