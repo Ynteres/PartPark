@@ -350,27 +350,63 @@ async function handle(route, db) {
     return send(200, list.version)
   }
   // Wysyłka e-mailem: rezerwacja numerów w bazie (limit 20 na dobę) i funkcja „wyslij-zapytanie”.
-  if (path === '/rest/v1/rpc/reserve_rfqs') {
-    if (claims.aal !== 'aal2') return send(403, { code: '42501', message: 'Wysyłka wymaga logowania z drugim składnikiem.' })
-    if (!me.is_client) return send(403, { code: '42501', message: 'To konto nie może wysyłać zapytań.' })
-    const ids = body.p_producers
+  if (path === '/rest/v1/rpc/create_rfqs') {
+    if (claims.aal !== 'aal2') return send(403, { code: '42501', message: 'Zapytanie wymaga logowania z drugim składnikiem.' })
+    if (!me.is_client) return send(403, { code: '42501', message: 'To konto nie może tworzyć zapytań.' })
+    const items = body.p_items
     const used = db.usedToday + db.rfqSends.filter((x) => x.user_id === me.id).length
-    if (used + ids.length > 20) return send(400, { code: '23514', message: 'Limit 20 zapytań na dobę jest wyczerpany.', hint: 'limit', details: null })
+    if (used + items.length > 20) return send(400, { code: '23514', message: 'Limit 20 zapytań na dobę jest wyczerpany.', hint: 'limit', details: null })
     const core = String(++db.rfqSeq).padStart(4, '0')
     const stamp = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }).replaceAll('-', '')
     return send(
       200,
-      ids.map((id, i) => {
-        const row = { rfq_number: `RFQ-${stamp}-${core}-${i + 1}`, user_id: me.id, producer_id: id, bok_email: bokOf(db, id), status: 'zarezerwowane' }
+      items.map((it, i) => {
+        const row = {
+          rfq_number: `RFQ-${stamp}-${core}-${i + 1}`,
+          user_id: me.id,
+          producer_id: it.producer_id,
+          bok_email: bokOf(db, it.producer_id),
+          status: 'utworzone',
+          content: it.content,
+          offer_status: null,
+          offer_status_at: null,
+          created_at: new Date(Date.now() + db.rfqSends.length).toISOString(),
+        }
         db.rfqSends.push(row)
-        return { producer_id: id, rfq_number: row.rfq_number, bok_email: row.bok_email }
+        return { producer_id: row.producer_id, rfq_number: row.rfq_number, bok_email: row.bok_email }
       }),
     )
+  }
+  // Lista zapytań: klient widzi swoje, producent zapytania do swojego producenta (jak reguły w bazie).
+  if (path === '/rest/v1/rfq_sends') {
+    if (claims.aal !== 'aal2') return send(200, [])
+    const user = url.searchParams.get('user_id')
+    const producer = url.searchParams.get('producer_id')
+    const rows = db.rfqSends
+      .filter((x) => x.user_id === me.id || (me.producer_id && x.producer_id === me.producer_id))
+      .filter((x) => (!user || 'eq.' + x.user_id === user) && (!producer || 'eq.' + x.producer_id === producer))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((x) => ({ ...x, producers: { name: PRODUCERS.find((p) => p.id === x.producer_id)?.name ?? '' } }))
+    return send(200, rows)
+  }
+  if (path === '/rest/v1/rpc/set_offer_status') {
+    const row = db.rfqSends.find((x) => x.rfq_number === body.p_number)
+    if (claims.aal !== 'aal2' || !row || !me.producer_id || row.producer_id !== me.producer_id) return send(403, { code: '42501', message: 'To konto nie może zmienić statusu tego zapytania.' })
+    row.offer_status = body.p_status
+    row.offer_status_at = new Date().toISOString()
+    return send(204)
+  }
+  if (path === '/rest/v1/rpc/set_product_thumbnail') {
+    const product = db.products.find((x) => x.id === body.p_product)
+    if (claims.aal !== 'aal2' || !product || product.producer_id !== me.producer_id) return send(403, { code: '42501', message: 'To konto nie może zmienić miniatury tego produktu.' })
+    if (!/^data:image\/(webp|png|jpeg);base64,/.test(body.p_thumbnail ?? '')) return send(400, { code: '23514', message: 'products_thumbnail_format' })
+    product.thumbnail = body.p_thumbnail
+    return send(204)
   }
   if (path === '/functions/v1/wyslij-zapytanie') {
     if (!db.mail) return send(404, { code: 'NOT_FOUND', message: 'Requested function was not found' })
     if (req.method() === 'GET') return send(200, { ready: true })
-    const row = db.rfqSends.find((x) => x.rfq_number === body.number && x.user_id === me.id && x.status === 'zarezerwowane')
+    const row = db.rfqSends.find((x) => x.rfq_number === body.number && x.user_id === me.id && x.status === 'utworzone')
     if (claims.aal !== 'aal2' || !row) return send(403, { ok: false, reason: 'Tego zapytania nie można wysłać.' })
     row.status = 'odrzucone'
     if (!row.bok_email) return send(200, { ok: false, to: null, reason: 'Producent nie ma adresu biura obsługi klienta.' })
@@ -1042,6 +1078,112 @@ await scenario('klient: odrzucona wiadomość (US6 K4), pobranie plików i limit
   await t.ctx.close()
 })
 
+// Zapytanie w bazie, jak po utworzeniu przez klienta: treść z pozycjami i danymi firmy.
+const savedRfq = (no, producer, user, company, extra = {}) => ({
+  rfq_number: no,
+  user_id: user,
+  producer_id: producer,
+  bok_email: 'part.park@proton.me',
+  status: 'utworzone',
+  offer_status: null,
+  offer_status_at: null,
+  created_at: '2026-12-08T19:00:00Z',
+  content: {
+    date: '2026-12-08T19:00:00Z',
+    form: { company, person: 'Kierownik utrzymania ruchu', nip: '0000000000', phone: '000 000 000', email: 'serwis@firma.example', site: 'Hala 1, zakład testowy', serial: '', urgent: false, install: false, notes: '' },
+    lines: [{ n: 1, type: 'part', parent: null, required: true, code: 'PT-25-07', name: 'Dyszel z uchwytem', qty: 1, price: 540, product: { code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', sbomVersion: 2 }, node: null }],
+    total: 540,
+  },
+  ...extra,
+})
+
+await scenario('klient: miniatury w katalogu, znak wodny na modelu i lista „Moje zapytania” ze statusem', async () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg=='
+  const t = await asClient(undefined, (db) => {
+    db.products.find((p) => p.id === 'p3').thumbnail = PNG
+  })
+  await t.page.waitForSelector('.card-btn')
+  const pump = t.page.locator('.card-btn', { hasText: 'Pompa odśrodkowa' })
+  ok((await pump.locator('img.thumb').getAttribute('src')) === PNG, 'miniatura pompy w katalogu')
+  ok((await pump.locator('img.thumb').getAttribute('alt')) === 'Model: Pompa odśrodkowa HT 50-160. Wygenerowano przy pomocy AI.', 'opis miniatury')
+  ok((await t.page.locator('.card-btn', { hasText: 'Wózek paletowy' }).locator('.thumb-none').count()) === 1, 'karta bez miniatury ma puste pole')
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  if (await t.page.locator('.tabs button', { hasText: 'Model' }).isVisible()) await t.page.click('.tabs button:has-text("Model")')
+  const mark = t.page.locator('.viewer .ai-mark')
+  ok((await mark.innerText()) === 'Wygenerowano przy pomocy AI', 'znak wodny na modelu')
+  const box = await mark.boundingBox()
+  const view = await t.page.locator('.viewer').boundingBox()
+  ok(box && view && view.x + view.width - (box.x + box.width) < 20 && view.y + view.height - (box.y + box.height) < 20, 'znak wodny w prawym dolnym rogu modelu')
+  await toRfq(t)
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  const no = flat(await t.page.locator('.done-meta').innerText()).match(/numer: (RFQ-\S+)/)[1]
+  ok(t.db.rfqSends.length === 1 && t.db.rfqSends[0].content.lines.length === 5 && t.db.rfqSends[0].content.form.company === 'Serwis testowy', 'zapytanie zapisane w bazie z treścią')
+
+  await t.page.click('.st[aria-label="Moje zapytania"]')
+  await waitTitle(t, 'Moje zapytania')
+  await t.page.waitForSelector('.rfq-item')
+  const row = t.page.locator('.rfq-item', { hasText: no })
+  ok((await row.count()) === 1, 'zapytanie na liście')
+  const rowText = flat(await row.innerText())
+  ok(rowText.includes('Producent D') && rowText.includes('5 pozycji') && rowText.includes('ok. 1099,40 zł'), 'wiersz zapytania: ' + rowText)
+  ok(rowText.includes('utworzone, bez wysyłki z aplikacji') && rowText.includes('producent: brak informacji'), 'statusy w wierszu: ' + rowText)
+  await row.locator('.rfq-row').click()
+  ok((await row.locator('.rfq-row').getAttribute('aria-expanded')) === 'true' && (await row.locator('.sheet tbody tr').count()) === 5, 'podgląd zapytania z listy')
+  const [xml] = await Promise.all([t.page.waitForEvent('download'), row.locator('.done-dl button', { hasText: 'Pobierz XML' }).click()])
+  ok(xml.suggestedFilename() === `${no}.xml`, 'plik XML z listy: ' + xml.suggestedFilename())
+  const fits = await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  ok(fits, 'lista zapytań mieści się w szerokości telefonu')
+  await snap(t, '33-moje-zapytania-telefon')
+
+  // Producent ustawił status: klient widzi go po ponownym otwarciu listy.
+  Object.assign(t.db.rfqSends[0], { offer_status: 'oferta wysłana', offer_status_at: new Date().toISOString() })
+  await t.page.click('.actbar .secondary')
+  await waitTitle(t, 'Katalog')
+  await t.page.click('.st[aria-label="Moje zapytania"]')
+  await t.page.waitForSelector('.rfq-item')
+  ok(flat(await t.page.locator('.rfq-item').first().innerText()).includes('producent: oferta wysłana'), 'status od producenta na liście klienta')
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent: „Zapytania” w sBoM Studio, status dla klienta; zapytań innych producentów nie widzi', async () => {
+  const t = await open('/', { viewport: { width: 1280, height: 800 } })
+  t.db.rfqSends.push(
+    savedRfq('RFQ-20261208-0007-1', 'pr-b', 'u-klient', 'Serwis testowy'),
+    savedRfq('RFQ-20261208-0007-2', 'pr-d', 'u-klient', 'Serwis testowy'),
+    savedRfq('RFQ-20261208-0008-1', 'pr-b', 'u-nowy', 'Inny serwis', { status: 'wysłane', created_at: '2026-12-08T19:30:00Z' }),
+  )
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('producent@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.click('.st[aria-label="Zapytania"]')
+  await waitTitle(t, 'sBoM Studio · Zapytania')
+  await t.page.waitForSelector('.rfq-item')
+  const rows = (await t.page.locator('.rfq-item').allInnerTexts()).map(flat)
+  ok(rows.length === 2 && rows[0].includes('RFQ-20261208-0008-1') && rows[0].includes('Inny serwis') && rows[0].includes('wysłane e-mailem'), 'lista producenta: ' + rows.join(' / '))
+  ok(rows[1].includes('RFQ-20261208-0007-1') && rows[1].includes('Serwis testowy') && !rows.join(' ').includes('0007-2'), 'zapytanie do innego producenta na liście')
+  const item = t.page.locator('.rfq-item', { hasText: 'RFQ-20261208-0007-1' })
+  await item.locator('.rfq-row').click()
+  const save = item.locator('.rfq-status button')
+  ok(await save.isDisabled(), '„Zapisz status” bez zmiany')
+  await item.locator('.rfq-status select').selectOption('w przygotowaniu')
+  await save.click()
+  await item.locator('.rfq-status .saved').waitFor()
+  ok(t.db.rfqSends.find((x) => x.rfq_number === 'RFQ-20261208-0007-1').offer_status === 'w przygotowaniu', 'status w bazie')
+  ok(flat(await item.locator('.rfq-row').innerText()).includes('producent: w przygotowaniu'), 'status w wierszu po zapisie')
+  ok((await item.locator('.sheet').count()) === 1 && flat(await item.locator('.sheet').innerText()).includes('Dyszel z uchwytem'), 'podgląd zapytania u producenta')
+  const calls = t.db.calls.filter((c) => c.path === '/rest/v1/rpc/set_offer_status')
+  ok(calls.length === 1 && calls[0].aal === 'aal2', 'żądanie zmiany statusu: ' + JSON.stringify(calls))
+  ok(flat(await t.page.locator('.act-info').innerText()).includes('bez statusu: 1'), 'licznik bez statusu: ' + (await t.page.locator('.act-info').innerText()))
+  await snap(t, '34-zapytania-producenta')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
 await scenario('klient na telefonie: zakładki zapytania, producent bez adresu BOK, ekrany mieszczą się w szerokości', async () => {
   const t = await asClient()
   await pick(t, 'Krzesło obrotowe', 'Siłownik gazowy')
@@ -1324,6 +1466,12 @@ await scenario('producent: przegląd, wersja robocza, blokada publikacji, publik
   await primary.click()
   await t.page.waitForSelector('.notice.done')
   ok((await t.page.locator('.notice.done').innerText()) === 'Opublikowano sBoM v5.', 'komunikat po publikacji')
+  // Po publikacji przeglądarka tworzy miniaturę do katalogu i zapisuje ją funkcją bazy.
+  await t.page.waitForFunction(() => true)
+  for (let i = 0; i < 40 && !t.db.products.find((p) => p.id === 'p3').thumbnail; i++) await t.page.waitForTimeout(100)
+  const thumb = t.db.products.find((p) => p.id === 'p3').thumbnail ?? ''
+  ok(/^data:image\/(webp|jpeg);base64,/.test(thumb) && thumb.length > 2000, 'miniatura po publikacji: ' + thumb.slice(0, 40))
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, '32-miniatura-pompy.' + (thumb.startsWith('data:image/webp') ? 'webp' : 'jpg')), Buffer.from(thumb.split(',')[1] ?? '', 'base64'))
   const published = t.db.parts['HT-50-160'].find((x) => x.id === shaftId)
   ok(published.is_spare && published.price_net === 1250.5 && published.kit.length === 1 && t.db.products.find((x) => x.id === 'p3').sbom_version === 5 && !t.db.drafts.p3, 'stan serwera po publikacji')
   ok((await primary.isDisabled()) && (await primary.getAttribute('title')) === 'Nie ma zmian do opublikowania', 'przycisk po publikacji')

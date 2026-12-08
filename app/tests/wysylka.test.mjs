@@ -67,7 +67,9 @@ async function jako(claims, fn) {
   return wynik
 }
 const token = (sub, aal = 'aal2') => ({ sub, aal, role: 'authenticated' })
-const reserve = (tx, ids) => tx.query('select * from public.reserve_rfqs($1::uuid[])', [ids])
+// Zapytanie do kilku producentów: jedna pozycja na producenta, z treścią jak z przeglądarki.
+const TRESC = { date: '2026-12-08T20:00:00Z', form: { company: 'Serwis testowy' }, lines: [{ n: 1, code: 'HT-50-02', qty: 1, price: 690 }], total: 690 }
+const reserve = (tx, ids) => tx.query('select * from public.create_rfqs($1::jsonb)', [JSON.stringify(ids.map((id) => ({ producer_id: id, content: TRESC })))])
 
 test('konto z rolą Klient dostaje fikcyjne dane domyślne, ale nie traci własnych', async () => {
   const { rows } = await db.query(`select user_id, ${DANE} from public.profiles where user_id = any($1::uuid[]) order by user_id`, [[U.klient, U.klient2, U.producentD, U.nowy]])
@@ -117,7 +119,7 @@ test('limit: 20 wysyłek na konto w ciągu doby, zapytanie do dwóch producentó
 
 test('rezerwacja: tylko klient z drugim składnikiem, tylko producenci opublikowanych produktów', async () => {
   for (const kto of [U.producentD, U.admin, U.nowy]) {
-    await assert.rejects(jako(token(kto), (tx) => reserve(tx, [P.D])), /To konto nie może wysyłać zapytań/, `konto ${kto} zarezerwowało numer`)
+    await assert.rejects(jako(token(kto), (tx) => reserve(tx, [P.D])), /To konto nie może tworzyć zapytań/, `konto ${kto} zarezerwowało numer`)
   }
   await assert.rejects(jako(token(U.klient, 'aal1'), (tx) => reserve(tx, [P.D])), /drugim składnikiem/)
   await assert.rejects(jako(null, (tx) => reserve(tx, [P.D])), /permission denied/)
@@ -126,13 +128,14 @@ test('rezerwacja: tylko klient z drugim składnikiem, tylko producenci opublikow
   await assert.rejects(jako(token(U.klient), (tx) => reserve(tx, [])), /błędną listę/)
 })
 
-test('tabela wysyłek jest niedostępna dla aplikacji', async () => {
+test('do tabeli zapytań aplikacja nie zapisuje (odczyt: tests/lista-miniatury.test.mjs)', async () => {
   for (const kto of [U.klient, U.admin, U.producentD]) {
-    await assert.rejects(jako(token(kto), (tx) => tx.query('select * from public.rfq_sends')), /permission denied/)
     await assert.rejects(
       jako(token(kto), (tx) => tx.query(`insert into public.rfq_sends (rfq_number, user_id, producer_id) values ('RFQ-x', $1, $2)`, [kto, P.D])),
       /permission denied/,
     )
+    await assert.rejects(jako(token(kto), (tx) => tx.query(`update public.rfq_sends set offer_status = 'oferta wysłana'`)), /permission denied/)
+    await assert.rejects(jako(token(kto), (tx) => tx.query(`delete from public.rfq_sends`)), /permission denied/)
   }
 })
 
@@ -165,7 +168,7 @@ test('cudzego numeru nie da się przejąć ani zamknąć', async () => {
     await tx.exec('reset role')
     return (await tx.query('select status from public.rfq_sends where rfq_number = $1', [r.rfq_number])).rows[0].status
   })
-  assert.equal(wynik, 'zarezerwowane')
+  assert.equal(wynik, 'utworzone')
   await assert.rejects(jako(token(U.klient, 'aal1'), (tx) => tx.query(`select public.claim_rfq_send('RFQ-20261208-0001-1')`)), /drugim składnikiem/)
 })
 
