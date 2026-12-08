@@ -1055,6 +1055,33 @@ select:focus-visible {
   background: var(--surface-2);
 }
 
+/* Miniatura produktu 3:2. Napis o AI jest w samym obrazie, w prawym dolnym rogu. */
+.thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  background: radial-gradient(ellipse at 50% 35%, #f7f9f5, #dce3da);
+}
+
+/* Znak wodny na scenie modelu: zawsze widoczny, nie przechwytuje kliknięć. */
+.ai-mark {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .config {
   flex: 1;
   min-height: 0;
@@ -1863,6 +1890,128 @@ select:focus-visible {
   background: var(--danger);
   font-weight: 800;
   font-size: 1.2rem;
+}
+
+/* Listy zapytań: klient („Moje zapytania”) i producent (sBoM Studio · Zapytania). */
+.rfq-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rfq-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.rfq-item[data-open] {
+  border-color: var(--ink);
+}
+
+.rfq-row {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+}
+
+.rfq-row:hover {
+  background: var(--surface-2);
+}
+
+.rfq-id,
+.rfq-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rfq-id code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.rfq-id small,
+.rfq-who small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.rfq-who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rfq-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.rfq-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 14px;
+}
+
+.rfq-detail .done-view {
+  max-height: 420px;
+}
+
+.rfq-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rfq-status label {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.rfq-status select {
+  width: auto;
+  min-width: 14rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.rfq-status .saved {
+  color: var(--leaf);
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 700px) {
+  .rfq-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rfq-tags {
+    justify-content: flex-start;
+  }
 }
 
 /* Sekcja „Poczta”: jedno pole, bez rozciągania na całą szerokość ekranu. */
