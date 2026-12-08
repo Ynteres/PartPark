@@ -112,3 +112,7 @@ Logowanie, wysyłanie e-maili i integracja z ERP są na liście „Poza prototyp
 - W wersji demo sekcja „Poczta” modułu administratora producenta też używa adresu part.park@proton.me jako adresu BOK.
 - Domyślne dane firmy klienta w wersji demo są fikcyjne.
 - Ekran logowania podaje adres kontaktowy part.park@proton.me.
+- Zapytanie wysyła usługa pocztowa z API, bo wysyłka z programu z adresu @proton.me jest niepewna. Odpowiedź biura obsługi klienta trafia na e-mail klienta i na part.park@proton.me. W wersji demo konto usługi jest założone na part.park@proton.me i bez własnej domeny wysyła tylko na ten adres.
+- Jedno konto klienta wysyła najwyżej 20 zapytań na dobę; wysłane zapytania są zapisane w bazie.
+- Adres biura obsługi klienta ustawia konto z rolą Producent, w sekcji „Poczta” w sBoM Studio.
+- Każde konto, które dostaje rolę Klient, dostaje fikcyjne dane domyślne firmy, jeśli ich nie ma.
