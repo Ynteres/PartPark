@@ -4,7 +4,7 @@
 -- Plik wykonuje się po migracjach i po seed.sql. Każde polecenie można wykonać ponownie: istniejących wierszy nie zmienia.
 -- Plik powstał ze skryptu; układ modelu: X do przodu, Y w górę, Z w prawo (strona napędu), wymiary w metrach.
 
-insert into public.producers (name, bok_email) values ('Producent E', 'bok@producent-e.example') on conflict (name) do nothing;
+insert into public.producers (name, bok_email) values ('Producent E', 'part.park@proton.me') on conflict (name) do nothing;
 
 insert into public.products (producer_id, code, name)
 select p.id, v.code, v.name

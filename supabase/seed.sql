@@ -2,11 +2,12 @@
 -- z prototypu w wersji 12. Dane są fikcyjne. Kont użytkowników tu nie ma: zakłada je administrator
 -- PartPark zaproszeniem w panelu Supabase (opis w app/README.md).
 
--- Adres biura obsługi klienta jest fikcyjny (domena .example nie przyjmuje poczty).
+-- Adres biura obsługi klienta w wersji demo jest jeden dla wszystkich producentów: skrzynka platformy
+-- part.park@proton.me (decyzja właściciela PartPark z 2026-12-08).
 insert into public.producers (name, bok_email) values
-  ('Producent B', 'bok@producent-b.example'),
-  ('Producent C', 'bok@producent-c.example'),
-  ('Producent D', 'bok@producent-d.example')
+  ('Producent B', 'part.park@proton.me'),
+  ('Producent C', 'part.park@proton.me'),
+  ('Producent D', 'part.park@proton.me')
 on conflict (name) do nothing;
 
 insert into public.products (producer_id, code, name)
