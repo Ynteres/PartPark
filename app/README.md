@@ -1,20 +1,22 @@
 # Aplikacja PartPark (MVP)
 
-Zbudowane są cztery kroki aplikacji MVP: logowanie z drugim składnikiem dla trzech ról, początek ścieżki klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi, panel administratora „Konta i role” oraz sBoM Studio producenta: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik. Następne są ekrany klienta „Zapytanie” i „Potwierdzenie”.
+Zbudowane są: logowanie z drugim składnikiem dla trzech ról, cała ścieżka klienta, czyli ekrany „Produkt” i „Części” z modelem 3D, kompletem i cenami poglądowymi oraz „Zapytanie” i „Potwierdzenie” z plikami PDF i XML do pobrania, panel administratora „Konta i role” oraz sBoM Studio producenta: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik. Następna jest wysyłka zapytania e-mailem do biura obsługi klienta producenta (SPEC, M6).
 
 | Rola | Co widzi po zalogowaniu |
 |---|---|
-| Klient | Katalog: wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. Karta produktu otwiera model serwisowy, na którym klient zaznacza części |
+| Klient | Katalog: wszystkie produkty z opublikowaną wersją sBoM, od każdego producenta. Karta produktu otwiera model serwisowy, na którym klient zaznacza części. Potem zapytanie ofertowe: pozycje po producentach, suma szacunkowa, dane firmy, a na końcu pliki PDF i XML (osobno albo w ZIP) do wysłania na adres biura obsługi klienta producenta |
 | Producent (właściciel produktu) | sBoM Studio: repozytorium swoich modeli, przegląd części (nazwa, indeks, cena poglądowa, komplet, zatwierdzenie jako część zamienna) i publikacja wersji sBoM, nowy produkt z pliku STEP oraz cennik z importem CSV, trendem i historią cen. Produktów, części, cen i kont innych producentów nie widzi i nie zmieni |
 | Administrator platformy | Administracja platformy: lista kont z nadawaniem ról Klient i Producent, liczba kont według ról i wszystkie produkty |
 | Konto bez roli | Informację „Konto bez nadanej roli” i żadnych danych |
 | Konto z kilkoma rolami | Pierwszą perspektywę z kolejności Administrator, Producent, Klient oraz przełącznik perspektywy w nagłówku. Każda perspektywa to ekran jednej roli z tej tabeli |
 
-Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M8–M10, M12, US1–US4, US7–US9, US11, US12), a wygląd [DESIGN.md](../DESIGN.md), sekcje 6.12 i 6.14–6.16.
+Zakres opisuje [SPEC.md](../SPEC.md) (M1–M5, M7–M10, M12, US1–US5, US6 bez wysyłki, US7–US9, US11, US12), a wygląd [DESIGN.md](../DESIGN.md), sekcje 6.8–6.12 i 6.14–6.17.
 
 **Stan na 2026-12-06:** aplikacja działa pod adresem https://partpark-app.vercel.app i jest połączona z projektem Supabase `partpark` we Frankfurcie. Dwa konta przeszły całą ścieżkę na prawdziwej bazie: administrator platformy i klient. Każde: zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran roli. Klient widzi w katalogu trzy opublikowane produkty. Konta producenta jeszcze nie ma, więc ten ekran jest sprawdzony tylko testami.
 
 **Zmiana 2026-12-07:** w bazie są dwa konta: administrator platformy, który ma też rolę Klient, i producent przypisany do Producenta D (obie role nadane zapytaniem SQL na polecenie właściciela). Osobnego konta klienta, które przeszło tę ścieżkę 2026-12-06, już w bazie nie ma. Po migracjach sBoM Studio, cennika, importu i kilku ról baza ma 11 tabel z RLS i 32 reguły dostępu; kolumny `role` już w niej nie ma; niezalogowany nie ma żadnych praw, a zalogowany ma prawo zapisu na poziomie tabeli tylko do wersji roboczych (`sbom_drafts`).
+
+**Wdrożenie 2026-12-08:** strona pokazuje od 8:45 czasu polskiego wersję z commita `24464d6`, czyli także ekrany „Zapytanie” i „Potwierdzenie”. Migracja `…_zapytanie_bok_i_dane_firmy.sql` jest wykonana w projekcie `partpark` kilka minut wcześniej. Sprawdzone na wdrożonej stronie w Chrome, bez logowania: ekran logowania, 7 nagłówków bezpieczeństwa i Content-Security-Policy bez `'unsafe-eval'`, teksty licencji jsPDF, fflate i DejaVu pod `/licenses/`, osobny plik modułu PDF i oba pliki kroju (`font/ttf`); bibliotek html2canvas, dompurify i canvg w paczce nie ma. Moduł PDF uruchomiony na tej stronie z fikcyjnym zapytaniem utworzył plik PDF (53 kB) bez naruszeń Content-Security-Policy. Ekranów po zalogowaniu na wdrożonej stronie nie sprawdziłem: haseł nie wpisuję.
 
 **Wdrożenie 2026-12-07:** strona pokazuje od 9:49 czasu polskiego wersję z commita `23c9b82`: ścieżkę klienta „Produkt → Części”, panel „Konta i role”, sBoM Studio z cennikiem i importem pliku STEP oraz kilka ról na koncie z przełącznikiem perspektywy. Poprzednie wdrożenie (0:24, commit `7aede0a`) nie miało jeszcze kilku ról. Dzień wcześniej Vercel odmawiał wdrożeń: plan darmowy pozwala na 100 dziennie, a każdy commit wdrażał pięć projektów podłączonych do repozytorium (od 2026-12-06 dwa). Sprawdzone na wdrożonej stronie w Chrome, bez logowania (na wdrożeniu z 0:24; po wdrożeniu z 9:49 sprawdziłem ekran logowania i to, że strona jest w nowej wersji): ekran logowania, nagłówek Content-Security-Policy z `'wasm-unsafe-eval'` i bez `'unsafe-eval'`, teksty licencji pod `/licenses/`, plik konwertera podany jako `application/wasm`. Konwerter uruchomiony na tej stronie odczytał plik testowy z repozytorium: 8 elementów, 0 naruszeń Content-Security-Policy. Ekranów po zalogowaniu na wdrożonej stronie nie sprawdziłem: haseł nie wpisuję.
 
@@ -24,6 +26,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M8–M10, M12, US1–US4, US7–U
 - **Baza pilnuje dostępu, nie ekran.** Każda tabela ma włączone RLS. Polityka restrykcyjna wymaga poziomu `aal2`, więc bez kodu z aplikacji baza nie zwraca żadnego wiersza. Zalogowany użytkownik ma tylko odczyt, z trzema wyjątkami: administrator może zmienić rolę i producenta w profilu innego konta, a producent może zapisać wersję roboczą sBoM swojego produktu i dopisać indeks serwisowy swojego producenta.
 - **Do katalogu klientów prowadzi jedna droga: publikacja.** Aplikacja nie ma prawa zapisu do części, kompletów, produktów ani cenników. Zmiany producenta leżą w wersji roboczej, której klient nie widzi. Funkcja `publish_sbom` przenosi je do katalogu, podnosi numer wersji i sama sprawdza, czy wywołuje ją producent tego produktu z drugim składnikiem. Część zamienna bez indeksu albo bez ceny zatrzymuje publikację w bazie, nie tylko na ekranie.
 - **Ceny i nowe produkty też zmieniają tylko funkcje bazy.** `publish_prices` przyjmuje ceny wyłącznie dla indeksów producenta zalogowanego konta, zapisuje wersję cennika i każdą zmianę ceny. `import_model` zakłada produkt jako szkic bez wersji sBoM, którego klient nie widzi; `import_parts` dopisuje elementy tylko do własnego szkicu i pilnuje limitów (500 elementów, wielkość siatki); `delete_draft_model` usuwa tylko własny szkic, nigdy opublikowany produkt. Każda z tych funkcji sama sprawdza producenta i drugi składnik.
+- **Pliki zapytania powstają w przeglądarce klienta.** XML i PDF (biblioteka jsPDF, krój DejaVu Sans z polskimi znakami osadzony w pliku) tworzy przeglądarka z danych, które klient już widzi; nic nie wychodzi do serwera. Adres biura obsługi klienta i domyślne dane firmy aplikacja tylko czyta: wpisuje je administrator PartPark w panelu Supabase, a zmiana w formularzu dotyczy jednego zapytania. Numer zapytania nadaje przeglądarka (RFQ-data-liczba losowa-numer producenta) i nie jest nigdzie zapisany; zapis zapytań dojdzie z wysyłką e-mailem. jsPDF sięga po trzy biblioteki tylko dla funkcji, których aplikacja nie używa (html2canvas, dompurify, canvg); `vite.config.ts` podmienia je na moduł, który zgłasza błąd, więc paczka strony ich nie zawiera. Teksty licencji jsPDF i fflate (MIT) oraz kroju DejaVu Sans (licencja Bitstream Vera) zbudowana aplikacja podaje pod adresem `/licenses/`.
 - **Plik STEP nie opuszcza komputera producenta.** Na model zamienia go przeglądarka (Open CASCADE w WebAssembly, biblioteka `occt-import-js`). Do bazy trafiają siatki i nazwy elementów. Biblioteka i Open CASCADE mają licencję LGPL-2.1; zbudowana aplikacja podaje teksty obu licencji pod adresem `/licenses/`.
 - **Role są w tabeli `profiles`**, a nie w metadanych użytkownika, które użytkownik mógłby zmienić. To trzy niezależne cechy konta: administrator (`is_administrator`), klient (`is_client`) i przypisany producent (`producer_id`). Klient widzi wszystkie opublikowane produkty, producent tylko dane swojego producenta, administrator wszystko. Konto bez roli nie widzi niczego poza własnym profilem.
 - **Konto może mieć kilka ról, a ich uprawnienia się sumują.** Baza pokazuje kontu to, na co pozwala każda z jego ról; konto z rolami Klient i Producent widzi opublikowane produkty wszystkich producentów. Perspektywa w nagłówku wybiera tylko ekran. Dlatego sBoM Studio i cennik pytają wprost o dane swojego producenta, a katalog klienta o produkty opublikowane: bez tego konto z kilkoma rolami zobaczyłoby w repozytorium cudze modele, a w katalogu własne szkice. Zapisy i tak rozstrzyga baza: wersję roboczą, publikację i ceny przyjmuje tylko dla producenta konta.
@@ -47,6 +50,8 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M8–M10, M12, US1–US4, US7–U
 | `src/screens/ImportStep.tsx`, `src/screens/Prices.tsx` | Karta „Nowy model z pliku STEP” w repozytorium i ekran „Cennik” |
 | `vite.config.ts` | Budowanie; wtyczka, która usuwa z biblioteki konwertera składanie funkcji z tekstu |
 | `src/lib/catalog.ts` | Katalog i model z bazy, pozycje kompletu, sumy poglądowe |
+| `src/lib/rfq.ts`, `src/screens/Request.tsx` | Zapytanie ofertowe: grupy pozycji po producentach, formularz z danymi domyślnymi, numer zapytania, plik XML, paczka ZIP; ekrany „Zapytanie” i „Potwierdzenie” |
+| `src/lib/rfqPdf.ts`, `src/fonts/` | Plik PDF zapytania (jsPDF) i krój DejaVu Sans, podzbiór z polskimi znakami, z licencją. Przeglądarka pobiera je dopiero przy pierwszym pobraniu pliku PDF |
 | `src/viewer/` | Model serwisowy 3D (three.js): obrót, rozsunięcie, wskazywanie części. Przeglądarka pobiera tę część aplikacji dopiero po otwarciu produktu |
 | `vercel.json` | Nagłówki bezpieczeństwa |
 | `tests/rls.test.mjs` | Testy reguł dostępu na bazie testowej w pamięci |
@@ -57,6 +62,7 @@ Zakres opisuje [SPEC.md](../SPEC.md) (M1–M4, M8–M10, M12, US1–US4, US7–U
 | `tests/seed-rowery.test.mjs` | Testy danych rowerów i tabeli instrukcji |
 | `tests/studio.test.mjs` | Testy sBoM Studio w bazie: wersja robocza, publikacja, dopisywanie indeksów |
 | `tests/cennik-import.test.mjs` | Testy cennika i importu w bazie: publikacja cen, historia, odmowy, szkic, publikacja wersji 1, usunięcie szkicu |
+| `tests/zapytanie.test.mjs` | Testy danych do zapytania w bazie: kto widzi adres BOK i domyślne dane firmy, odmowa zmiany z aplikacji, migracja na bazie z producentami |
 | `tests/kilka-rol-przejscie.test.mjs` | Test przejścia z jednej roli na kilka: baza z kontami w starym układzie, migracja, okres, w którym starsza wersja strony nadal czyta jedną rolę, i migracja porządkowa |
 | `tests/fixtures/wozek-platformowy.step` | Plik STEP do testów importu: fikcyjny wózek platformowy z 8 elementów, wygenerowany programem (CadQuery) |
 | `../supabase/config.jsonc` | Ustawienia logowania dla pracy lokalnej, wzór dla projektu w chmurze |
@@ -75,13 +81,15 @@ npm run dev                  # http://localhost:5173
 ## Testy
 
 ```bash
-npm run test:rls   # 48 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio, 6 cennika i importu, 3 przejścia na kilka ról
-npm run test:e2e   # 17 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
+npm run test:rls   # 55 testów: 23 reguł dostępu, 7 danych rowerów z instrukcjami, 9 sBoM Studio, 6 cennika i importu, 3 przejścia na kilka ról, 7 danych do zapytania
+npm run test:e2e   # 20 scenariuszy w przeglądarce; kończy się wierszem ALL OK albo FAILED
 npm test           # oba zestawy
 ```
 
 - `test:rls` ładuje prawdziwe migracje do bazy testowej (PGlite, Postgres w WebAssembly) i sprawdza, co widzi każda rola z drugim składnikiem i bez niego. Osobne testy pytają jako jeden producent o dane drugiego po identyfikatorach oraz próbują zmienić rolę z każdego konta: udaje się to tylko administratorowi i tylko w dozwolonym zakresie.
 - `test:e2e` buduje aplikację, podaje ją z nagłówkami z `vercel.json` i przechodzi ekrany w Chromium. Supabase zastępuje atrapa odpowiedzi HTTP, więc ten zestaw nie sprawdza prawdziwego serwera logowania.
+- Scenariusze zapytania pobierają pliki ZIP, PDF i XML i sprawdzają ich zawartość. Tekst pliku PDF, także polskie znaki, czyta program `pdftotext` (pakiet poppler); gdy go nie ma, ten jeden test jest pomijany z informacją w wyniku.
+- Zrzuty w ciemnym motywie: zmienne `SHOTS` (katalog na zrzuty) i `COLOR_SCHEME=dark`.
 - Scenariusz importu wczytuje w przeglądarce testowej prawdziwy plik STEP z `tests/fixtures/` przy nagłówkach z `vercel.json`, więc sprawdza też, że konwerter działa pod Content-Security-Policy.
 - Jeden scenariusz: zmienna `E2E_ONLY` z fragmentem nazwy, np. w PowerShell `$env:E2E_ONLY = "cennik"; npm run test:e2e`.
 - Przed pierwszym uruchomieniem `test:e2e`: `npx playwright install chromium`.
@@ -138,18 +146,31 @@ Rolę administratora platformy nadaje się tylko zapytaniem w SQL Editor, bo apl
 
 ```sql
 -- administrator platformy
-update public.profiles set role = 'administrator'
+update public.profiles set is_administrator = true
 where user_id = (select id from auth.users where email = 'ADRES');
 
--- nowy producent na liście wyboru w panelu
-insert into public.producers (name) values ('NAZWA');
+-- nowy producent na liście wyboru w panelu, z adresem biura obsługi klienta
+insert into public.producers (name, bok_email) values ('NAZWA', 'ADRES-BOK');
 ```
+
+Adres biura obsługi klienta producenta i domyślne dane firmy klienta (sześć pól formularza zapytania) też wpisuje się w panelu Supabase: w Table Editor, w tabelach `producers` (kolumna `bok_email`) i `profiles` (kolumny `company_name`, `contact_person`, `tax_id`, `phone`, `contact_email`, `delivery_address`), albo zapytaniem:
+
+```sql
+update public.producers set bok_email = 'ADRES-BOK' where name = 'NAZWA';
+
+update public.profiles
+set company_name = 'FIRMA', contact_person = 'OSOBA', tax_id = 'NIP', phone = 'TELEFON',
+    contact_email = 'E-MAIL', delivery_address = 'ADRES DOSTAWY'
+where user_id = (select id from auth.users where email = 'ADRES');
+```
+
+Migracja `…_zapytanie_bok_i_dane_firmy.sql` wpisała producentom przykładowe adresy w domenie `.example`, która nie przyjmuje poczty. Przed pokazaniem zapytania prawdziwym biurom obsługi klienta trzeba je zmienić.
 
 ### Panel administratora: co jest, a czego jeszcze nie ma
 
 - **Jest:** lista kont z adresem e-mail i obecnymi rolami, pola wyboru Klient i Producent (z wyborem producenta) na każdym koncie, także na koncie administratora i własnym, kafle z liczbą kont według ról, lista wszystkich produktów. Zmiana działa od następnego zapytania tego konta, bez ponownego logowania. Konto z kilkoma rolami jest liczone w każdym kaflu swojej roli.
 - **Kilka ról (2026-12-07):** migracja `…_kilka_rol_na_koncie.sql` zamienia jedną kolumnę `role` na cechy konta i zostawia `role` jako wartość pochodną, żeby wdrożona wcześniej strona działała do wdrożenia nowej. Migracja `…_kilka_rol_porzadki.sql` usuwa `role`; wykonuje się ją dopiero, gdy strona jest w nowej wersji.
-- **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
+- **Nie ma:** zapraszania kont, dodawania producentów, nadawania roli administratora, domyślnych danych firmy klienta, adresów biur obsługi klienta, resetu hasła i aplikacji uwierzytelniającej. Te czynności zostają w panelu Supabase. Zaproszenie wymaga klucza serwisowego, którego przeglądarka nie może dostać, więc dojdzie razem z funkcją po stronie serwera.
 - **Zostało w bazie:** tabela `client_product_access` z czasu, gdy klient widział tylko wskazane produkty. Żadna reguła z niej nie korzysta.
 
 ### sBoM Studio: co jest, a czego jeszcze nie ma
@@ -176,7 +197,8 @@ insert into public.producers (name) values ('NAZWA');
 ### Ścieżka klienta: co jest, a czego jeszcze nie ma
 
 - **Jest:** katalog z wersją i datą sBoM, model do obracania i rozsuwania, zaznaczanie części na modelu i na liście, komplet z oznaczeniem „wymagane” albo „zalecane”, ceny z dopiskiem „ok.”, suma szacunkowa netto, zakładki „Model”, „Lista części” i „Zaznaczone” na wąskim oknie.
-- **Nie ma:** ekranów „Zapytanie” i „Potwierdzenie”, więc przycisk „Dalej: zapytanie” jest nieaktywny. Wysyłka e-mailem dojdzie osobno.
+- **Zapytanie i Potwierdzenie (2026-12-07):** tabela pozycji pogrupowana po producentach z adresem biura obsługi klienta, suma każdego producenta i suma szacunkowa netto, zastrzeżenie cenowe, formularz z sześcioma polami wymaganymi wypełnionymi danymi domyślnymi konta, pilność i blok „Dodatkowe informacje (opcjonalnie)”. „Utwórz zapytanie ofertowe” sprawdza pola i tworzy jedno zapytanie na producenta. Potwierdzenie pokazuje numer, adres biura obsługi klienta, podgląd PDF i XML oraz przyciski „Pobierz ZIP (XML + PDF)”, „Pobierz PDF” i „Pobierz XML”. Zmiana zaznaczenia albo danych po utworzeniu unieważnia potwierdzenie; „Nowe zapytanie” czyści zaznaczenie i przywraca dane domyślne. Producent bez adresu biura obsługi klienta dostaje zapytanie bez adresu, a ekran mówi, żeby zapytać administratora PartPark.
+- **Nie ma:** wysyłki e-mailem (M6). Do czasu jej budowy główna akcja kroku 3 nazywa się „Utwórz zapytanie ofertowe”, a nie „Wyślij zapytanie ofertowe”, i potwierdzenie mówi, że pliki trzeba wysłać samemu. Nie ma też zapisu zapytań w bazie ani licznika ilości części (każda część to 1 sztuka, ilości kompletu są z sBoM).
 - **Inaczej niż w prototypie:** część schowaną w środku modelu, np. wirnik pompy, widać dopiero po kliknięciu „Rozsuń części”. Aplikacja nie rozsuwa modelu sama.
 - **Zabezpieczenie danych:** części, komplety, ceny i kształty modeli są w bazie, a nie w kodzie strony. Klient pobiera je tylko dla produktów z opublikowaną wersją sBoM, a producent tylko dla swoich. Sprawdzone na prawdziwej bazie 2026-12-06: klient po podaniu kodu widzi swoje dane, a z samym hasłem, bez kodu, nie dostaje żadnego wiersza.
 
