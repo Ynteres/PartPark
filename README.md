@@ -4,7 +4,7 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu: wskazuj�
 
 | | |
 |---|---|
-| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.15 i aplikacja MVP: logowanie z rolami, cała ścieżka klienta „Produkt → Części → Zapytanie → Potwierdzenie” z plikami PDF i XML oraz wysyłką e-mailem, panel administratora „Konta i role” i sBoM Studio producenta (Repozytorium z importem pliku STEP, Przegląd, Publikacja, Cennik, Poczta). Wszystko jest wdrożone na Vercel i Supabase (ostatnio 2026-12-08: wysyłka e-mailem i sekcja „Poczta”) |
+| Stan | Prototyp w wersji 12, specyfikacja MVP w wersji 1.16 i aplikacja MVP: logowanie z rolami, cała ścieżka klienta „Produkt → Części → Zapytanie → Potwierdzenie” z miniaturami w katalogu, plikami PDF i XML, wysyłką e-mailem i listą „Moje zapytania”, panel administratora „Konta i role” i sBoM Studio producenta (Repozytorium z importem pliku STEP, Przegląd, Publikacja, Cennik, Zapytania ze statusem dla klienta, Poczta). Model i miniatury mają napis „Wygenerowano przy pomocy AI”. Wszystko jest wdrożone na Vercel i Supabase (ostatnio 2026-12-08 późnym wieczorem: miniatury, napis i listy zapytań) |
 | Charakter | Projekt szkoleniowy. Wszystkie dane w prototypie są fikcyjne |
 | Co jest w repozytorium | Prototyp (źródła, plik gotowy do otwarcia, testy), aplikacja MVP z logowaniem, baza i dokumentacja |
 | Czego jeszcze nie ma | Klucza usługi pocztowej: wysyłka e-mailem rusza, gdy właściciel PartPark założy konto usługi i wpisze klucz w Supabase; do tego czasu klient pobiera pliki i wysyła je sam. W bazie są dwa konta: administrator, który ma też rolę Klient, i producent |
