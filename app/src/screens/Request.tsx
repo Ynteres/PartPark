@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { zl } from '../lib/catalog'
-import { DISCLAIMER, REQUIRED, datePl, plural, rfqXml, rfqZip, save, urgency } from '../lib/rfq'
-import type { Group, Rfq, RfqForm } from '../lib/rfq'
+import { DISCLAIMER, REQUIRED, datePl, plural, rfqPdfOf, rfqXml, rfqZip, save, urgency } from '../lib/rfq'
+import type { Delivery, Group, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
 
 export type RfqPane = 'items' | 'form'
@@ -312,16 +312,28 @@ function Sheet({ r }: { r: Rfq }) {
   )
 }
 
-const pdfOf = async (r: Rfq) => (await import('../lib/rfqPdf')).rfqPdf(r)
+/** Tytuł potwierdzenia po wysyłce: ile zapytań wyszło. */
+function sentTitle(rfqs: Rfq[], sent: number) {
+  if (rfqs.length === 1) return `Zapytanie ${rfqs[0].no} ${sent ? 'wysłane' : 'nie zostało wysłane'}`
+  if (sent === rfqs.length) return `Wysłano ${plural(sent, 'zapytanie', 'zapytania', 'zapytań')}`
+  return sent ? `Wysłano ${sent} z ${rfqs.length} zapytań` : 'Nie wysłano zapytań'
+}
 
-/** K4 Potwierdzenie: numer zapytania, adres BOK, podgląd PDF i XML, pobranie plików. Wysyłki e-mailem jeszcze nie ma. */
-export function Confirmation({ rfqs }: { rfqs: Rfq[] }) {
+/**
+ * K4 Potwierdzenie: numer zapytania, adres BOK, podgląd PDF i XML, pobranie plików.
+ * `deliveries` to wynik wysyłki e-mailem dla każdego numeru; `null`, gdy wysyłka nie jest włączona
+ * i klient wysyła pliki sam. Odrzucona wiadomość pokazuje informację z US6 K4 i te same przyciski pobrania.
+ */
+export function Confirmation({ rfqs, deliveries }: { rfqs: Rfq[]; deliveries: Map<string, Delivery> | null }) {
   const [index, setIndex] = useState(0)
   const [view, setView] = useState<'pdf' | 'xml'>('pdf')
   const [busy, setBusy] = useState<'zip' | 'pdf' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const r = rfqs[Math.min(index, rfqs.length - 1)]
-  const missingBok = rfqs.filter((q) => !q.producer.bok).map((q) => q.producer.name)
+  const missingBok = deliveries ? [] : rfqs.filter((q) => !q.producer.bok).map((q) => q.producer.name)
+  const failed = deliveries ? rfqs.filter((q) => !deliveries.get(q.no)?.ok) : []
+  const sent = rfqs.length - failed.length
+  const state = deliveries ? (deliveries.get(r.no)?.ok ? 'wysłane' : 'nie wysłane') : null
 
   async function download(kind: 'zip' | 'pdf' | 'xml') {
     setError(null)
@@ -331,7 +343,7 @@ export function Confirmation({ rfqs }: { rfqs: Rfq[] }) {
     }
     setBusy(kind)
     try {
-      const pdf = await pdfOf(r)
+      const pdf = await rfqPdfOf(r)
       if (kind === 'pdf') save(`${r.no}.pdf`, pdf, 'application/pdf')
       else save(`${r.no}.zip`, rfqZip(r, pdf), 'application/zip')
     } catch {
@@ -345,14 +357,22 @@ export function Confirmation({ rfqs }: { rfqs: Rfq[] }) {
     <main className="stage done-stage">
       <section className="done" aria-labelledby="done-title">
         <div className="done-head">
-          <span className="okmark" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="22" height="22">
-              <path d="M5 10.5l3.2 3.2L15 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          {failed.length ? (
+            <span className="okmark warn" aria-hidden="true">
+              !
+            </span>
+          ) : (
+            <span className="okmark" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="22" height="22">
+                <path d="M5 10.5l3.2 3.2L15 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          )}
           <div>
             <h1 id="done-title">
-              {rfqs.length === 1 ? (
+              {deliveries ? (
+                sentTitle(rfqs, sent)
+              ) : rfqs.length === 1 ? (
                 <>
                   Zapytanie <span className="nowrap">{r.no}</span> jest gotowe
                 </>
@@ -360,12 +380,33 @@ export function Confirmation({ rfqs }: { rfqs: Rfq[] }) {
                 `Utworzono ${plural(rfqs.length, 'zapytanie', 'zapytania', 'zapytań')}`
               )}
             </h1>
-            <p>
-              Pobierz pliki i wyślij je e-mailem na adres biura obsługi klienta{rfqs.length > 1 ? ' każdego producenta' : ' producenta'}.
-              Wysyłka z aplikacji dojdzie w następnej wersji. Ostateczną ofertę prześle biuro obsługi klienta.
-            </p>
+            {!deliveries ? (
+              <p>
+                Pobierz pliki i wyślij je e-mailem na adres biura obsługi klienta{rfqs.length > 1 ? ' każdego producenta' : ' producenta'}.
+                Wysyłka z aplikacji nie jest jeszcze włączona. Ostateczną ofertę prześle biuro obsługi klienta.
+              </p>
+            ) : sent ? (
+              <p>
+                Wiadomość z plikami XML i PDF wyszła na adres biura obsługi klienta{sent > 1 ? ' każdego producenta' : ''}. Odpowiedź biura trafi
+                na adres {r.form.email.trim()} i do PartPark. Ostateczną ofertę prześle biuro obsługi klienta.
+              </p>
+            ) : (
+              <p>Pliki zapytania są gotowe do pobrania. Ostateczną ofertę prześle biuro obsługi klienta.</p>
+            )}
           </div>
         </div>
+        {failed.map((q) => (
+          <Alert key={q.no}>
+            {q.producer.bok ? (
+              <>
+                {rfqs.length > 1 ? `${q.producer.name}: zapytanie` : 'Zapytanie'} nie zostało wysłane. Skontaktuj się z biurem obsługi klienta
+                i wyślij zapytanie ofertowe na adres <b>{q.producer.bok}</b>: pobierz pliki PDF i XML poniżej.
+              </>
+            ) : (
+              `${q.producer.name}: brak adresu biura obsługi klienta. Zapytaj administratora PartPark, dokąd wysłać zapytanie, i pobierz pliki poniżej.`
+            )}
+          </Alert>
+        ))}
         {missingBok.length > 0 && (
           <Alert>
             {missingBok.join(', ')}: brak adresu biura obsługi klienta. Zapytaj administratora PartPark, dokąd wysłać zapytanie.
@@ -402,7 +443,8 @@ export function Confirmation({ rfqs }: { rfqs: Rfq[] }) {
           </div>
         </div>
         <p className="done-meta">
-          Do: <b>{r.producer.bok ?? 'adres nie jest ustawiony'}</b> · numer: <code>{r.no}</code>
+          Do: <b>{r.producer.bok ?? 'adres nie jest ustawiony'}</b>
+          {state ? ` · ${state}` : ''} · numer: <code>{r.no}</code>
           <span className="done-files">
             {' '}
             · pliki: <code>{r.no}.xml</code>, <code>{r.no}.pdf</code>

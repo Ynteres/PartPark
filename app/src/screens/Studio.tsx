@@ -7,11 +7,13 @@ import { addServiceItem, blockers, clean, deleteDraftModel, describe, effective,
 import type { Change, Element, KitDraft, RepoRow, ServiceItem, StudioProduct, Workspace } from '../lib/studio'
 import { Alert } from '../ui'
 import { ImportStep } from './ImportStep'
+import { Mail } from './Mail'
 import { Prices } from './Prices'
 
 const Viewer = lazy(() => import('../viewer/Viewer'))
 
-type Step = 'repo' | 'review' | 'publish' | 'prices'
+// „Poczta” (adres BOK producenta) nie jest krokiem ścieżki: ma osobną pozycję obok kroków.
+type Step = 'repo' | 'review' | 'publish' | 'prices' | 'mail'
 type Pane = 'model' | 'list'
 const STEPS = [
   { id: 'repo', label: 'Repozytorium' },
@@ -372,10 +374,14 @@ export function Studio({ producerId }: { producerId: string }) {
             )
           })}
         </ol>
+        <button type="button" className="st" aria-label="Poczta" aria-current={step === 'mail' ? 'page' : undefined} onClick={() => setStep('mail')}>
+          <span className="st-n" aria-hidden="true">
+            @
+          </span>
+          <span className="st-l">Poczta</span>
+        </button>
         <p className="st-now">
-          <b>
-            Krok {current + 1} z {STEPS.length} · {STEPS[current].label}
-          </b>
+          <b>{step === 'mail' ? 'Poczta · adres biura obsługi klienta' : `Krok ${current + 1} z ${STEPS.length} · ${STEPS[current].label}`}</b>
           {(step === 'review' || step === 'publish') && ws ? ` · ${ws.product.name}` : ''}
         </p>
         <p className="st-count" aria-live="polite">
@@ -443,6 +449,8 @@ export function Studio({ producerId }: { producerId: string }) {
       )}
 
       {step === 'prices' && <Prices producerId={producerId} onBack={() => setStep('repo')} />}
+
+      {step === 'mail' && <Mail producerId={producerId} onBack={() => setStep('repo')} />}
 
       {step === 'review' && ws && model && (
         <main className="config" data-pane={pane}>
@@ -573,7 +581,7 @@ export function Studio({ producerId }: { producerId: string }) {
         </main>
       )}
 
-      {step !== 'prices' && (
+      {step !== 'prices' && step !== 'mail' && (
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'repo' ? (
           <span />

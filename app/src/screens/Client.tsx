@@ -2,8 +2,8 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { MSG } from '../lib/auth'
 import { datePl, kitOf, kitPartIds, kitSum, loadModel, loadProducts, summary, zl } from '../lib/catalog'
 import type { Model, Part, Product, Selection } from '../lib/catalog'
-import { buildRfqs, emailOk, formFrom, groups, loadDefaults, loadProducers, missing, plural, REQUIRED } from '../lib/rfq'
-import type { Defaults, ProducerInfo, Rfq, RfqForm } from '../lib/rfq'
+import { buildRfqs, emailOk, formFrom, groups, LimitError, loadDefaults, loadProducers, mailReady, missing, plural, REQUIRED, reserveRfqs, rfqPdfOf, sendRfq } from '../lib/rfq'
+import type { Defaults, Delivery, ProducerInfo, Rfq, RfqForm } from '../lib/rfq'
 import { Alert } from '../ui'
 import { Confirmation, RequestStep } from './Request'
 import type { RfqPane } from './Request'
@@ -26,7 +26,8 @@ const sbom = (p: Product) =>
 
 /**
  * Ścieżka klienta: Produkt → Części → Zapytanie → Potwierdzenie.
- * Zapytanie powstaje jako pliki PDF i XML do pobrania; wysyłka e-mailem do BOK dojdzie w następnym etapie.
+ * Zapytanie to pliki PDF i XML. Gdy wysyłka e-mailem jest włączona, wychodzą do BOK producenta
+ * („Wyślij zapytanie ofertowe”); bez niej klient pobiera je i wysyła sam („Utwórz zapytanie ofertowe”).
  */
 export function Client({ userId }: { userId: string }) {
   const [products, setProducts] = useState<Product[] | null>(null)
@@ -47,6 +48,9 @@ export function Client({ userId }: { userId: string }) {
   const [rfqPane, setRfqPane] = useState<RfqPane>('items')
   const [formError, setFormError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState<Set<string>>(new Set())
+  const [mail, setMail] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [deliveries, setDeliveries] = useState<Map<string, Delivery> | null>(null)
 
   useEffect(() => {
     let current = true
@@ -55,6 +59,7 @@ export function Client({ userId }: { userId: string }) {
       () => current && setError(MSG.dataFailed),
     )
     loadDefaults(userId).then((d) => current && setDefaults(d))
+    mailReady().then((ready) => current && setMail(ready))
     return () => {
       current = false
     }
@@ -161,7 +166,7 @@ export function Client({ userId }: { userId: string }) {
     setStep('rfq')
   }
 
-  function create() {
+  async function create() {
     const empty = missing(shownForm)
     const bad = empty.length ? REQUIRED.filter(([, label]) => empty.includes(label)).map(([k]) => k as string) : emailOk(shownForm.email) ? [] : ['email']
     if (bad.length) {
@@ -174,8 +179,46 @@ export function Client({ userId }: { userId: string }) {
     setFormError(null)
     setInvalid(new Set())
     setForm(shownForm)
-    setRfqs(buildRfqs(list, models, shownForm))
-    setStep('done')
+    if (!mail) {
+      setDeliveries(null)
+      setRfqs(buildRfqs(list, models, shownForm))
+      setStep('done')
+      return
+    }
+    // Wysyłka: numery i adresy BOK z bazy, pliki z przeglądarki, wiadomość z funkcji na serwerze.
+    setSending(true)
+    try {
+      const reserved = await reserveRfqs(list.map((g) => g.producer.id))
+      const toSend = list.map((g, i) => ({ ...g, producer: { ...g.producer, bok: reserved[i].bok } }))
+      const built = buildRfqs(toSend, models, shownForm, new Date(), reserved.map((r) => r.no))
+      const results = new Map<string, Delivery>()
+      for (const r of built) {
+        if (!r.producer.bok) {
+          results.set(r.no, { ok: false, reason: 'Producent nie ma adresu biura obsługi klienta.' })
+          continue
+        }
+        let pdf: Uint8Array
+        try {
+          pdf = await rfqPdfOf(r)
+        } catch {
+          results.set(r.no, { ok: false, reason: 'Nie udało się przygotować pliku PDF.' })
+          continue
+        }
+        results.set(r.no, await sendRfq(r, pdf))
+      }
+      setDeliveries(results)
+      setRfqs(built)
+      setStep('done')
+    } catch (e) {
+      setFormError(
+        e instanceof LimitError
+          ? 'Limit 20 zapytań na dobę jest wyczerpany. Spróbuj jutro albo napisz do biura obsługi klienta.'
+          : 'Nie udało się wysłać zapytania. Sprawdź internet i spróbuj ponownie.',
+      )
+      setRfqPane('form')
+    } finally {
+      setSending(false)
+    }
   }
 
   // „Nowe zapytanie”: czyste zaznaczenie i formularz z danymi domyślnymi. Wczytane modele zostają.
@@ -387,7 +430,7 @@ export function Client({ userId }: { userId: string }) {
         />
       )}
 
-      {step === 'done' && rfqs && <Confirmation rfqs={rfqs} />}
+      {step === 'done' && rfqs && <Confirmation rfqs={rfqs} deliveries={deliveries} />}
 
       <footer className="actbar" aria-label="Nawigacja między etapami">
         {step === 'parts' ? (
@@ -460,11 +503,11 @@ export function Client({ userId }: { userId: string }) {
           <button
             type="button"
             className="primary"
-            disabled={!list.length || toLoad !== ''}
+            disabled={!list.length || toLoad !== '' || sending}
             title={toLoad !== '' ? 'Wczytuję adresy producentów…' : undefined}
             onClick={create}
           >
-            Utwórz zapytanie ofertowe
+            {sending ? 'Wysyłam…' : mail ? 'Wyślij zapytanie ofertowe' : 'Utwórz zapytanie ofertowe'}
           </button>
         ) : (
           <button type="button" className="secondary act-main" onClick={startOver}>
