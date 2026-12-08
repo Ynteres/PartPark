@@ -39,6 +39,7 @@ export type Product = {
   id: string
   code: string
   name: string
+  producerId: string
   producer: string
   sbomVersion: number | null
   sbomDate: string | null
@@ -53,6 +54,7 @@ type ProductRow = {
   id: string
   code: string
   name: string
+  producer_id: string
   sbom_version: number | null
   sbom_published_on: string | null
   producers: { name: string } | null
@@ -65,7 +67,7 @@ type ProductRow = {
 export async function loadProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
-    .select('id, code, name, sbom_version, sbom_published_on, producers(name)')
+    .select('id, code, name, producer_id, sbom_version, sbom_published_on, producers(name)')
     .not('sbom_version', 'is', null)
     .order('name')
   if (error) throw error
@@ -73,6 +75,7 @@ export async function loadProducts(): Promise<Product[]> {
     id: p.id,
     code: p.code,
     name: p.name,
+    producerId: p.producer_id,
     producer: p.producers?.name ?? '',
     sbomVersion: p.sbom_version,
     sbomDate: p.sbom_published_on,
