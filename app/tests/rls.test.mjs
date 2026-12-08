@@ -550,12 +550,12 @@ test('każda tabela w schemacie public ma RLS i politykę wymagającą drugiego 
   `)
   assert.deepEqual(
     rows.map((r) => r.tabela),
-    ['client_product_access', 'part_instructions', 'part_kit_items', 'parts', 'price_changes', 'price_lists', 'producers', 'products', 'profiles', 'sbom_drafts', 'service_items'],
+    ['client_product_access', 'part_instructions', 'part_kit_items', 'parts', 'price_changes', 'price_lists', 'producers', 'products', 'profiles', 'rfq_sends', 'sbom_drafts', 'service_items'],
   )
   for (const r of rows) assert.ok(r.rls && r.wymaga_aal2, `tabela ${r.tabela}`)
 })
 
-test('prawa zapisu w aplikacji: rola w profilu, wersja robocza sBoM i dopisanie indeksu serwisowego', async () => {
+test('prawa zapisu w aplikacji: rola w profilu, adres BOK producenta, wersja robocza sBoM i dopisanie indeksu serwisowego', async () => {
   const tabele = await db.query(`
     select c.relname as tabela from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'insert, update, delete')
@@ -571,7 +571,8 @@ test('prawa zapisu w aplikacji: rola w profilu, wersja robocza sBoM i dopisanie 
         [prawo],
       )
     ).rows.map((r) => r.kolumna)
-  assert.deepEqual(await kolumny('update'), ['profiles.is_client', 'profiles.producer_id'])
+  // Adres BOK zmienia producent na ekranie „Poczta” (reguła: tylko własny producent, tests/wysylka.test.mjs).
+  assert.deepEqual(await kolumny('update'), ['producers.bok_email', 'profiles.is_client', 'profiles.producer_id'])
   assert.deepEqual(await kolumny('insert'), ['service_items.code', 'service_items.name', 'service_items.price_net', 'service_items.producer_id'])
   const anon = await db.query(`
     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace

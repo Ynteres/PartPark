@@ -147,8 +147,17 @@ function freshDb() {
     drafts: {},
     priceLists: [],
     priceChanges: [],
+    // Wysyłka e-mailem: `mail` włącza funkcję „wyslij-zapytanie” (bez niej odpowiada 404, jak przed wdrożeniem),
+    // `bok` zmienia adres BOK producenta na jeden scenariusz, `usedToday` udaje wcześniejsze wysyłki konta.
+    mail: false,
+    mails: [],
+    rfqSends: [],
+    rfqSeq: 41,
+    bok: {},
+    usedToday: 0,
   }
 }
+const bokOf = (db, id) => (Object.hasOwn(db.bok, id) ? db.bok[id] : (PRODUCERS.find((x) => x.id === id)?.bok_email ?? null))
 const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, factors: u.factors, created_at: '2026-12-01T00:00:00Z' })
 const session = (u, aal) => ({ access_token: jwt(u, aal), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r-' + u.id, user: publicUser(u) })
 
@@ -226,9 +235,22 @@ async function handle(route, db) {
   }
   if (path === '/rest/v1/producers') {
     if (claims.aal !== 'aal2') return send(200, [])
+    const id = url.searchParams.get('id') ?? ''
+    if (req.method() === 'PATCH') {
+      // Jak w bazie: prawo zapisu tylko do adresu BOK, reguła dopuszcza wyłącznie własnego producenta.
+      if (Object.keys(body).some((k) => k !== 'bok_email')) return send(403, { code: '42501', message: 'permission denied for table producers' })
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.bok_email ?? '')) return send(400, { code: '23514', message: 'violates check constraint "producers_bok_email_format"' })
+      if (!me.producer_id || id !== 'eq.' + me.producer_id) return send(200, [])
+      db.bok[me.producer_id] = body.bok_email
+      return send(200, [{ bok_email: body.bok_email }])
+    }
     const mine = visible(me, db.products).map((p) => p.producer_id)
-    const wanted = (url.searchParams.get('id') ?? '').match(/^in\.\((.*)\)$/)?.[1].split(',')
-    return send(200, PRODUCERS.filter((x) => (me.is_administrator || mine.includes(x.id)) && (!wanted || wanted.includes(x.id))))
+    const wanted = id.match(/^in\.\((.*)\)$/)?.[1].split(',') ?? (id.startsWith('eq.') ? [id.slice(3)] : null)
+    const own = (x) => me.producer_id === x.id
+    return send(
+      200,
+      PRODUCERS.filter((x) => (me.is_administrator || own(x) || mine.includes(x.id)) && (!wanted || wanted.includes(x.id))).map((x) => ({ ...x, bok_email: bokOf(db, x.id) })),
+    )
   }
   if (path === '/rest/v1/parts') {
     if (claims.aal !== 'aal2') return send(200, [])
@@ -326,6 +348,37 @@ async function handle(route, db) {
     db.priceLists.push(list)
     db.priceChanges.push(...changes.map((c) => ({ price_list_id: c.price_list_id, code: c.code, old_price: c.old_price, new_price: c.new_price })))
     return send(200, list.version)
+  }
+  // Wysyłka e-mailem: rezerwacja numerów w bazie (limit 20 na dobę) i funkcja „wyslij-zapytanie”.
+  if (path === '/rest/v1/rpc/reserve_rfqs') {
+    if (claims.aal !== 'aal2') return send(403, { code: '42501', message: 'Wysyłka wymaga logowania z drugim składnikiem.' })
+    if (!me.is_client) return send(403, { code: '42501', message: 'To konto nie może wysyłać zapytań.' })
+    const ids = body.p_producers
+    const used = db.usedToday + db.rfqSends.filter((x) => x.user_id === me.id).length
+    if (used + ids.length > 20) return send(400, { code: '23514', message: 'Limit 20 zapytań na dobę jest wyczerpany.', hint: 'limit', details: null })
+    const core = String(++db.rfqSeq).padStart(4, '0')
+    const stamp = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }).replaceAll('-', '')
+    return send(
+      200,
+      ids.map((id, i) => {
+        const row = { rfq_number: `RFQ-${stamp}-${core}-${i + 1}`, user_id: me.id, producer_id: id, bok_email: bokOf(db, id), status: 'zarezerwowane' }
+        db.rfqSends.push(row)
+        return { producer_id: id, rfq_number: row.rfq_number, bok_email: row.bok_email }
+      }),
+    )
+  }
+  if (path === '/functions/v1/wyslij-zapytanie') {
+    if (!db.mail) return send(404, { code: 'NOT_FOUND', message: 'Requested function was not found' })
+    if (req.method() === 'GET') return send(200, { ready: true })
+    const row = db.rfqSends.find((x) => x.rfq_number === body.number && x.user_id === me.id && x.status === 'zarezerwowane')
+    if (claims.aal !== 'aal2' || !row) return send(403, { ok: false, reason: 'Tego zapytania nie można wysłać.' })
+    row.status = 'odrzucone'
+    if (!row.bok_email) return send(200, { ok: false, to: null, reason: 'Producent nie ma adresu biura obsługi klienta.' })
+    // Tryb testowy usługi pocztowej: wysyła tylko na skrzynkę właściciela konta usługi.
+    if (row.bok_email !== 'part.park@proton.me') return send(200, { ok: false, to: row.bok_email, reason: 'Serwer poczty odrzucił wiadomość.' })
+    row.status = 'wysłane'
+    db.mails.push({ to: row.bok_email, number: body.number, replyTo: body.replyTo, xml: body.xml, pdf: Buffer.from(body.pdf, 'base64') })
+    return send(200, { ok: true, to: row.bok_email })
   }
   // Nowy produkt z importu: szkic bez wersji sBoM, elementy partiami, usuwanie tylko szkicu.
   if (path.startsWith('/rest/v1/rpc/')) {
@@ -732,8 +785,10 @@ await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone
 
 // Wspólne kroki ścieżki zapytania.
 const flat = (s) => s.replace(/\s+/g, ' ').trim()
-async function asClient(viewport) {
+// `prep` zmienia atrapę przed logowaniem, np. włącza wysyłkę e-mailem (ekran sprawdza ją po zalogowaniu).
+async function asClient(viewport, prep) {
   const t = await open('/', viewport ? { viewport } : {})
+  prep?.(t.db)
   await waitTitle(t, 'Zaloguj się')
   await t.signIn('klient@partpark.example')
   await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
@@ -823,7 +878,7 @@ await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki P
   const no = await t.page.locator('.done-meta code').first().innerText()
   ok(/^RFQ-\d{8}-\d{4}-1$/.test(no), 'numer zapytania: ' + no)
   ok(flat(await t.page.locator('h1').innerText()) === `Zapytanie ${no} jest gotowe`, 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
-  ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka z aplikacji dojdzie w następnej wersji'), 'zdanie o wysyłce')
+  ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka z aplikacji nie jest jeszcze włączona'), 'zdanie o wysyłce')
   ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: part.park@proton.me · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
   ok((await t.page.locator('.done [role=alert]').count()) === 0, 'ostrzeżenie o braku adresu BOK')
 
@@ -912,6 +967,77 @@ await scenario('klient: części dwóch producentów to dwa zapytania, także gd
   ok(first.split(' · ')[1].slice(0, -2) === second.split(' · ')[1].slice(0, -2), 'numery zapytań z jednego utworzenia mają różny rdzeń')
   ok((await t.page.locator('.sheet tbody tr').count()) === 5, 'podgląd drugiego zapytania: pozycje pompy')
   await snap(t, '25-potwierdzenie-dwa-zapytania')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('klient: wysyłka e-mailem do BOK, odpowiedź na e-mail klienta i do PartPark', async () => {
+  const t = await asClient({ width: 1280, height: 800 }, (db) => (db.mail = true))
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  await toRfq(t)
+  const primary = t.page.locator('.actbar .primary')
+  ok((await primary.innerText()) === 'Wyślij zapytanie ofertowe', 'główna akcja przy włączonej wysyłce: ' + (await primary.innerText()))
+  await primary.click()
+  await t.page.waitForSelector('.done')
+  const title = flat(await t.page.locator('h1').innerText())
+  ok(/^Zapytanie RFQ-\d{8}-0042-1 wysłane$/.test(title), 'tytuł: ' + title)
+  const no = title.split(' ')[1]
+  const lead = flat(await t.page.locator('.done-head p').innerText())
+  ok(lead.includes('wyszła na adres biura obsługi klienta') && lead.includes('Odpowiedź biura trafi na adres serwis@firma.example i do PartPark'), 'opis po wysłaniu: ' + lead)
+  const meta = flat(await t.page.locator('.done-meta').innerText())
+  ok(meta.startsWith(`Do: part.park@proton.me · wysłane · numer: ${no}`), 'wiersz „Do”: ' + meta)
+  ok((await t.page.locator('.done [role=alert]').count()) === 0 && (await t.page.locator('.okmark.warn').count()) === 0, 'komunikat błędu po wysłaniu')
+  const [mail] = t.db.mails
+  ok(t.db.mails.length === 1 && mail.to === 'part.park@proton.me' && mail.number === no && mail.replyTo === 'serwis@firma.example', 'wiadomość: ' + JSON.stringify({ ...mail, xml: undefined, pdf: undefined }))
+  ok(mail.xml.includes(`<RfqNumber>${no}</RfqNumber>`) && mail.xml.includes('<CustomerServiceEmail>part.park@proton.me</CustomerServiceEmail>'), 'plik XML w wiadomości')
+  ok(mail.pdf.subarray(0, 5).toString() === '%PDF-', 'plik PDF w wiadomości')
+  const text = pdfText(mail.pdf)
+  ok(text === null || text.includes(no), 'numer zapytania w pliku PDF z wiadomości')
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+  await snap(t, '29-wyslane')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('klient: odrzucona wiadomość (US6 K4), pobranie plików i limit 20 zapytań na dobę', async () => {
+  // Tryb testowy usługi pocztowej wysyła tylko na skrzynkę platformy, więc inny adres BOK kończy się odrzuceniem.
+  const t = await asClient({ width: 1280, height: 800 }, (db) => {
+    db.mail = true
+    db.bok['pr-b'] = 'bok@producent-b.example'
+  })
+  await pick(t, 'Wózek paletowy', 'Dyszel z uchwytem')
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  await toRfq(t)
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  ok(flat(await t.page.locator('h1').innerText()) === 'Wysłano 1 z 2 zapytań', 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
+  const alerts = (await t.page.locator('.done [role=alert]').allInnerTexts()).map(flat)
+  ok(
+    alerts.length === 1 &&
+      alerts[0].includes('Producent B: zapytanie nie zostało wysłane. Skontaktuj się z biurem obsługi klienta i wyślij zapytanie ofertowe na adres bok@producent-b.example'),
+    'informacja o odrzuceniu: ' + alerts.join(' / '),
+  )
+  ok((await t.page.locator('.okmark.warn').count()) === 1, 'znak ostrzeżenia w nagłówku')
+  const meta = async () => flat(await t.page.locator('.done-meta').innerText())
+  const first = await meta()
+  ok(first.startsWith('Do: bok@producent-b.example · nie wysłane · numer: '), 'zapytanie do Producenta B: ' + first)
+  const noB = first.match(/numer: (RFQ-\S+)/)[1]
+  const [zip] = await Promise.all([t.page.waitForEvent('download'), t.page.click('.done-dl .primary')])
+  ok(zip.suggestedFilename() === `${noB}.zip`, 'plik ZIP odrzuconego zapytania: ' + zip.suggestedFilename())
+  await t.page.locator('.done > .seg-btns button', { hasText: 'Producent D' }).click()
+  ok((await meta()).startsWith('Do: part.park@proton.me · wysłane · numer: '), 'zapytanie do Producenta D: ' + (await meta()))
+  ok(t.db.mails.length === 1 && t.db.mails[0].to === 'part.park@proton.me', 'wysłane wiadomości: ' + t.db.mails.length)
+  await snap(t, '30-odrzucone')
+
+  // Limit: konto wysłało już 19 zapytań z innych sesji, a to zapytanie ma dwóch producentów.
+  t.db.usedToday = 17
+  await t.page.click('.actbar .secondary')
+  await waitTitle(t, 'Zapytanie ofertowe')
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('#rfq-error')
+  ok(flat(await t.page.locator('#rfq-error').innerText()).includes('Limit 20 zapytań na dobę jest wyczerpany'), 'komunikat o limicie: ' + (await t.page.locator('#rfq-error').innerText()))
+  ok(flat(await t.page.locator('h1').first().innerText()) === 'Zapytanie ofertowe', 'po limicie klient zostaje na kroku 3')
+  ok(t.db.mails.length === 1, 'wiadomość po wyczerpaniu limitu')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })
@@ -1409,6 +1535,44 @@ await scenario('producent: nowy produkt z pliku STEP, usunięcie szkicu, publika
     const text = await t.page.evaluate((n) => fetch('/licenses/' + n).then((r) => r.text()), name)
     ok(text.includes('GNU LESSER GENERAL PUBLIC LICENSE'), 'brak tekstu licencji: ' + name)
   }
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('producent: ekran „Poczta” zmienia adres BOK swojego producenta (US10)', async () => {
+  const t = await open('/')
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('producent@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.click('.st[aria-label="Poczta"]')
+  await waitTitle(t, 'sBoM Studio · Poczta')
+  const field = t.page.locator('#bok')
+  const save = t.page.locator('.actbar .primary')
+  await t.page.waitForFunction(() => document.querySelector('#bok')?.value === 'part.park@proton.me')
+  ok((await save.innerText()) === 'Zapisz' && (await save.isDisabled()), '„Zapisz” bez zmiany adresu')
+  ok(flat(await t.page.locator('.lead').innerText()).startsWith('Producent: Producent B.'), 'opis sekcji: ' + (await t.page.locator('.lead').innerText()))
+  await field.fill('bok-b@firma')
+  await save.click()
+  ok(flat(await t.alert()).includes('Wpisz poprawny adres e-mail') && (await field.getAttribute('aria-invalid')) === 'true', 'błędny adres: ' + (await t.alert()))
+  ok(!t.db.calls.some((c) => c.method === 'PATCH'), 'zapis błędnego adresu')
+  await field.fill('bok-b@firma.example')
+  await save.click()
+  await t.page.waitForSelector('.notice.done')
+  ok((await t.page.locator('.notice.done').innerText()) === 'Zapisano adres BOK.', 'potwierdzenie zapisu')
+  ok(t.db.bok['pr-b'] === 'bok-b@firma.example', 'adres w bazie: ' + t.db.bok['pr-b'])
+  ok(flat(await t.page.locator('.act-info b').innerText()) === 'Adres BOK: bok-b@firma.example' && (await save.isDisabled()), 'pasek akcji po zapisie')
+  const patch = t.db.calls.filter((c) => c.method === 'PATCH')
+  ok(patch.length === 1 && patch[0].path === '/rest/v1/producers' && patch[0].aal === 'aal2', 'żądanie zapisu: ' + JSON.stringify(patch))
+  const fits = await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  ok(fits, 'ekran „Poczta” mieści się w szerokości telefonu')
+  await snap(t, '31-poczta-telefon')
+  // US10 K2: po odświeżeniu strony nowy adres jest w polu.
+  await t.page.reload()
+  await waitTitle(t, 'sBoM Studio · Repozytorium')
+  await t.page.click('.st[aria-label="Poczta"]')
+  await t.page.waitForFunction(() => document.querySelector('#bok')?.value === 'bok-b@firma.example')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })

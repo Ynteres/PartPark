@@ -93,9 +93,9 @@ test('klient czyta domyślne dane firmy tylko ze swojego profilu', async () => {
   assert.deepEqual(Object.values(own[0]), FIRMA)
   const all = await jako(token(U.klient), async (tx) => (await tx.query(`select user_id from public.profiles`)).rows)
   assert.deepEqual(all, [{ user_id: U.klient }])
-  // Drugi klient nie ma jeszcze danych domyślnych: dostaje puste pola, formularz zaczyna od zera.
+  // Drugi klient nie dostał danych od administratora: przy nadaniu roli Klient dostał fikcyjne dane wersji demo.
   const other = await jako(token(U.klient2), async (tx) => (await tx.query(`select ${DANE} from public.profiles`)).rows)
-  assert.deepEqual(Object.values(other[0]), [null, null, null, null, null, null])
+  assert.deepEqual(Object.values(other[0]), FIRMA)
   const noMfa = await jako(token(U.klient, 'aal1'), async (tx) => (await tx.query(`select ${DANE} from public.profiles`)).rows)
   assert.equal(noMfa.length, 0)
 })
@@ -116,13 +116,10 @@ test('administrator widzi dane firmy kont; nikt nie zmienia ich z aplikacji', as
   }
 })
 
-test('nikt nie zmienia adresu BOK z aplikacji', async () => {
-  for (const kto of [U.klient, U.producentD, U.admin]) {
-    await assert.rejects(
-      jako(token(kto), (tx) => tx.query(`update public.producers set bok_email = 'inny@firma.example'`)),
-      /permission denied/,
-      `konto ${kto} zmieniło adres BOK`,
-    )
+test('klient i administrator nie zmieniają adresu BOK z aplikacji (producent: tests/wysylka.test.mjs)', async () => {
+  for (const kto of [U.klient, U.admin]) {
+    const r = await jako(token(kto), (tx) => tx.query(`update public.producers set bok_email = 'inny@firma.example'`))
+    assert.equal(r.affectedRows, 0, `konto ${kto} zmieniło adres BOK`)
   }
 })
 
