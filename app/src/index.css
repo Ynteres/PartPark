@@ -998,12 +998,14 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.st[aria-current='step'] {
+.st[aria-current='step'],
+.st[aria-current='page'] {
   color: var(--ink);
   background: var(--surface-2);
 }
 
-.st[aria-current='step'] .st-n {
+.st[aria-current='step'] .st-n,
+.st[aria-current='page'] .st-n {
   background: var(--ink);
   color: var(--surface);
   border-color: var(--ink);
@@ -1429,7 +1431,8 @@ select:focus-visible {
     display: none;
   }
 
-  .st[aria-current='step'] .st-l {
+  .st[aria-current='step'] .st-l,
+  .st[aria-current='page'] .st-l {
     display: inline;
   }
 
@@ -1853,6 +1856,19 @@ select:focus-visible {
   border-radius: 50%;
   background: var(--leaf);
   color: var(--surface);
+}
+
+/* Zapytanie nie wyszło: ten sam znak co w komunikacie o błędzie. */
+.okmark.warn {
+  background: var(--danger);
+  font-weight: 800;
+  font-size: 1.2rem;
+}
+
+/* Sekcja „Poczta”: jedno pole, bez rozciągania na całą szerokość ekranu. */
+.mail .fields {
+  max-width: 480px;
+  margin-top: 12px;
 }
 
 .done-bar {
