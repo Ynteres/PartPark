@@ -2,10 +2,11 @@
 -- z prototypu w wersji 12. Dane są fikcyjne. Kont użytkowników tu nie ma: zakłada je administrator
 -- PartPark zaproszeniem w panelu Supabase (opis w app/README.md).
 
-insert into public.producers (name) values
-  ('Producent B'),
-  ('Producent C'),
-  ('Producent D')
+-- Adres biura obsługi klienta jest fikcyjny (domena .example nie przyjmuje poczty).
+insert into public.producers (name, bok_email) values
+  ('Producent B', 'bok@producent-b.example'),
+  ('Producent C', 'bok@producent-c.example'),
+  ('Producent D', 'bok@producent-d.example')
 on conflict (name) do nothing;
 
 insert into public.products (producer_id, code, name)
