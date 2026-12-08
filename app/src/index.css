@@ -1892,6 +1892,13 @@ select:focus-visible {
   font-size: 1.2rem;
 }
 
+/* Zapytanie utworzone, jeszcze nie wysłane: koperta zamiast „ptaszka”, bo nic jeszcze nie wyszło. */
+.okmark.idle {
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+}
+
 /* Listy zapytań: klient („Moje zapytania”) i producent (sBoM Studio · Zapytania). */
 .rfq-list {
   list-style: none;
@@ -1928,6 +1935,54 @@ select:focus-visible {
 
 .rfq-row:hover {
   background: var(--surface-2);
+}
+
+/* Wiersz z przyciskiem „Wyślij” obok: przycisk nie może być w środku przycisku wiersza. */
+.rfq-head {
+  display: flex;
+  align-items: center;
+}
+
+.rfq-head .rfq-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.rfq-act {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px 0 0;
+}
+
+.rfq-limit {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.rfq-note {
+  margin: 0;
+  padding: 0 14px 10px;
+  font-size: 0.86rem;
+}
+
+.rfq-note.ok {
+  color: var(--leaf);
+  font-weight: 600;
+}
+
+/* „Nie wysłane” mocniej niż pozostałe pigułki: to stan, który wymaga działania. */
+.tag.todo {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.rfq-mail-off {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.86rem;
 }
 
 .rfq-id,
@@ -2011,6 +2066,16 @@ select:focus-visible {
 
   .rfq-tags {
     justify-content: flex-start;
+  }
+
+  .rfq-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rfq-act {
+    justify-content: flex-end;
+    padding: 0 14px 10px;
   }
 }
 
