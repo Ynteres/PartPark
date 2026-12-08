@@ -20,7 +20,6 @@ export type SceneEvents = {
   onHover: (partId: string | null, x: number, y: number) => void
 }
 
-/** Scena modelu serwisowego: obrót, przybliżenie, rozsunięcie i wskazywanie części. */
 /** Siatka z importu STEP: rozpakowuje wierzchołki i trójkąty zapisane w base64. */
 function meshGeometry(s: Part['geometry'][number]): THREE.BufferGeometry {
   const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
@@ -35,6 +34,56 @@ function meshGeometry(s: Part['geometry'][number]): THREE.BufferGeometry {
   return geometry
 }
 
+/** Bryły jednej części. Wspólne dla viewera i miniatury w katalogu. */
+export function buildPart(part: Pick<Part, 'id' | 'spare' | 'explode' | 'geometry'>): PartGroup {
+  const group = new THREE.Group() as PartGroup
+  group.userData = { partId: part.id, spare: part.spare, ex: new THREE.Vector3(...part.explode), t: 0 }
+  for (const s of part.geometry) {
+    const geometry =
+      s.t === 'box'
+        ? new THREE.BoxGeometry(s.a[0], s.a[1], s.a[2])
+        : s.t === 'cyl'
+          ? new THREE.CylinderGeometry(s.a[0], s.a[1], s.a[2], s.a[3] ?? 28)
+          : s.t === 'tor'
+            ? new THREE.TorusGeometry(s.a[0], s.a[1], s.a[2] ?? 10, s.a[3] ?? 40)
+            : s.t === 'mesh'
+              ? meshGeometry(s)
+              : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: s.c, roughness: 0.55, metalness: 0.12 }))
+    mesh.position.set(s.p[0], s.p[1], s.p[2])
+    if (s.q) mesh.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3])
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData = { partId: part.id, base: new THREE.Color(s.c) }
+    group.add(mesh)
+  }
+  return group
+}
+
+/** Światło sceny: to samo w viewerze i na miniaturze. */
+export function addLights(scene: THREE.Scene) {
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8c, 2.4))
+  const sun = new THREE.DirectionalLight(0xffffff, 2.8)
+  sun.position.set(3, 6, 4)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1024, 1024)
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 })
+  sun.shadow.bias = -0.0005
+  scene.add(sun)
+  const fill = new THREE.DirectionalLight(0xffffff, 0.95)
+  fill.position.set(-4, 2, -3)
+  scene.add(fill)
+}
+
+/** Kadr kamery: model w ramce, patrzymy z przodu, z prawej i z góry. */
+export function framing(box: THREE.Box3, camera: THREE.PerspectiveCamera) {
+  const center = box.getCenter(new THREE.Vector3())
+  const size = box.getSize(new THREE.Vector3()).length()
+  const th = Math.tan((camera.fov * Math.PI) / 360)
+  const dist = ((size * 1.35) / th) * 0.55 * Math.max(1, 1.05 / camera.aspect)
+  return { center, position: center.clone().add(new THREE.Vector3(1, 0.62, 1.15).normalize().multiplyScalar(dist)) }
+}
+
+/** Scena modelu serwisowego: obrót, przybliżenie, rozsunięcie i wskazywanie części. */
 export class ModelScene {
   private container: HTMLElement
   private events: SceneEvents
@@ -65,17 +114,7 @@ export class ModelScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.prepend(this.renderer.domElement)
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8c, 2.4))
-    const sun = new THREE.DirectionalLight(0xffffff, 2.8)
-    sun.position.set(3, 6, 4)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(1024, 1024)
-    Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 })
-    sun.shadow.bias = -0.0005
-    this.scene.add(sun)
-    const fill = new THREE.DirectionalLight(0xffffff, 0.95)
-    fill.position.set(-4, 2, -3)
-    this.scene.add(fill)
+    addLights(this.scene)
 
     this.ground = new THREE.Mesh(
       new THREE.CircleGeometry(3.6, 64),
@@ -130,26 +169,7 @@ export class ModelScene {
     this.exploded = false
 
     for (const part of parts) {
-      const group = new THREE.Group() as PartGroup
-      group.userData = { partId: part.id, spare: part.spare, ex: new THREE.Vector3(...part.explode), t: 0 }
-      for (const s of part.geometry) {
-        const geometry =
-          s.t === 'box'
-            ? new THREE.BoxGeometry(s.a[0], s.a[1], s.a[2])
-            : s.t === 'cyl'
-              ? new THREE.CylinderGeometry(s.a[0], s.a[1], s.a[2], s.a[3] ?? 28)
-              : s.t === 'tor'
-                ? new THREE.TorusGeometry(s.a[0], s.a[1], s.a[2] ?? 10, s.a[3] ?? 40)
-                : s.t === 'mesh'
-                  ? meshGeometry(s)
-                  : new THREE.SphereGeometry(s.a[0], s.a[1] ?? 14, s.a[2] ?? 10)
-        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: s.c, roughness: 0.55, metalness: 0.12 }))
-        mesh.position.set(s.p[0], s.p[1], s.p[2])
-        if (s.q) mesh.quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3])
-        mesh.castShadow = mesh.receiveShadow = true
-        mesh.userData = { partId: part.id, base: new THREE.Color(s.c) }
-        group.add(mesh)
-      }
+      const group = buildPart(part)
       this.root.add(group)
       this.groups.set(part.id, group)
     }
@@ -245,12 +265,7 @@ export class ModelScene {
 
   private fit(instant: boolean) {
     if (!this.groups.size) return
-    const box = this.boundsAt(this.exploded ? 1 : 0)
-    const center = box.getCenter(new THREE.Vector3())
-    const size = box.getSize(new THREE.Vector3()).length()
-    const th = Math.tan((this.camera.fov * Math.PI) / 360)
-    const dist = ((size * 1.35) / th) * 0.55 * Math.max(1, 1.05 / this.camera.aspect)
-    const pos = center.clone().add(new THREE.Vector3(1, 0.62, 1.15).normalize().multiplyScalar(dist))
+    const { center, position: pos } = framing(this.boundsAt(this.exploded ? 1 : 0), this.camera)
     if (instant || reduceMotion()) {
       this.tween = null
       this.controls.target.copy(center)

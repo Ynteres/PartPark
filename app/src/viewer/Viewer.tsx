@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { kitOf, zl } from '../lib/catalog'
 import type { Model, Selection } from '../lib/catalog'
 import { ModelScene } from './scene'
+import { AI_LABEL } from './thumbnail'
 
 type Props = {
   model: Model
@@ -63,6 +64,7 @@ export default function Viewer({ model, selection, kitIds, exploded, onToggle }:
   return (
     <div className="viewer" ref={box} data-ready={failed ? 'brak' : 'tak'}>
       {failed && <p className="viewer-msg">Ta przeglądarka nie obsługuje WebGL. Części wybierzesz z listy.</p>}
+      {!failed && <span className="ai-mark">{AI_LABEL}</span>}
       {part && hover && part.index !== null && part.price !== null && (
         <div className="tip" style={{ left: hover.x, top: hover.y }}>
           <b>{part.name}</b>
