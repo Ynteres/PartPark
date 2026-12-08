@@ -470,6 +470,21 @@ Ekran dla MVP (`SPEC.md`, US12). Zbudowany w katalogu `app/` (2026-12-07) i spra
 - **Zmiana perspektywy** otwiera pierwszy ekran tej perspektywy: „Administracja platformy”, „sBoM Studio · Repozytorium” albo „Katalog”. Perspektywy nie mieszają się na jednym ekranie (zasada 7).
 - **Dostępność.** Segment to grupa przycisków z nazwą „Perspektywa”; wybraną pozycję oznacza `aria-pressed`, a nie sam kolor.
 
+### 6.17 Zapytanie i potwierdzenie w aplikacji MVP (przed wysyłką e-mailem)
+
+Ekrany dla MVP (`SPEC.md`, US5 i US6 bez wysyłki). Zbudowane w katalogu `app/` (2026-12-07) i sprawdzone w przeglądarce testowej na atrapie Supabase, na oknach 1280 × 800 i 390 × 844, w jasnym i ciemnym motywie. Komponenty są z sekcji 6.8, 6.9 i 6.11; tu są różnice i to, co w aplikacji doszło.
+
+- **K3 na komputerze.** Dwie karty obok siebie: po lewej „Zapytanie ofertowe” z tabelą, sumą i zastrzeżeniem, po prawej „Dane do zapytania”. Tabela przewija się w karcie, a suma i zastrzeżenie zostają pod nią. Każda kwota w tabeli ma dopisek „ok.”, a suma stoi pod nazwą „Szacunkowo netto”.
+- **K3 na wąskim oknie (do 899 px).** Zakładki „Pozycje” i „Dane do zapytania”; tytuł formularza znika, bo nosi go zakładka. Do 640 px tabela staje się listą wierszy-kart, a z zastrzeżenia zostaje pierwsze zdanie.
+- **Główna akcja kroku 3:** „Utwórz zapytanie ofertowe”, dopóki nie ma wysyłki e-mailem; potem wraca „Wyślij zapytanie ofertowe”. Przy pustym polu wymaganym komunikat „Uzupełnij pola: …” stoi nad polami, pole ma czerwony obrys i fokus, a na wąskim oknie otwiera się zakładka „Dane do zapytania”. Przycisk jest nieaktywny, dopóki aplikacja wczytuje adresy producentów.
+- **Dane domyślne.** Sześć pól wymaganych jest wypełnionych danymi konta. Zdanie pod nagłówkiem formularza: „**Dane demonstracyjne.** Nie podawaj prawdziwych danych osób ani firm. Zmiany dotyczą tylko tego zapytania.”
+- **K4.** Karta na całą scenę: zielone kółko z „ptaszkiem”, tytuł „Zapytanie RFQ-… jest gotowe” albo „Utworzono N zapytania”, zdanie „Pobierz pliki i wyślij je e-mailem na adres biura obsługi klienta producenta. Wysyłka z aplikacji dojdzie w następnej wersji. Ostateczną ofertę prześle biuro obsługi klienta.” Pod nim zakładki producentów (gdy zapytań jest kilka), segment „Podgląd PDF / XML” i przyciski „Pobierz ZIP (XML + PDF)” (Primary mały), „Pobierz PDF”, „Pobierz XML”. Wiersz „Do: adres BOK · numer · pliki” zastępuje wiersz „Do / kopia / załączniki”, bo nic nie zostało wysłane; na telefonie bez nazw plików.
+- **Producent bez adresu BOK.** Wiersz producenta w tabeli mówi „adres biura obsługi klienta nie jest ustawiony”, a K4 ma komunikat błędu z nazwą producenta i prośbą, żeby zapytać administratora PartPark.
+- **Przewijanie K4.** Na komputerze podgląd przewija się w ramce karty. Do 640 px karta rośnie z podglądem i przewija się cały ekran kroku, bo inaczej na podgląd zostaje kilka wierszy.
+- **Pasek akcji.** K3: „← Części”, „Szacunkowo netto ok. kwota” nad „N indeksów · N zapytań · ceny poglądowe, to nie oferta”, „Utwórz zapytanie ofertowe”. K4: „← Zapytanie”, „Zapytanie RFQ-…” nad „ostateczną ofertę prześle biuro obsługi klienta”, „Nowe zapytanie” (Secondary, na telefonie na całą szerokość). Oba wiersze stanu obcina wielokropek, jak w sekcji 6.1.
+- **Pasek kroków.** „Zapytanie” jest dostępne po zaznaczeniu części, „Potwierdzenie” po utworzeniu zapytania. Zmiana zaznaczenia albo danych po utworzeniu przywraca „Potwierdzenie” do stanu niedostępnego.
+- **Tokeny.** Aplikacja dostała `--accent-soft`, `--kit`, `--kit-soft` i `--paper-ink`, `--paper-line`, `--paper-muted` z sekcji 2; kartka PDF jest jasna także w ciemnym motywie.
+
 ## 7. Ruch
 
 - Przejścia kamery: 550 ms, wygaszanie sześcienne. Rozstrzał: interpolacja 12% na klatkę, potem kadrowanie kamery.

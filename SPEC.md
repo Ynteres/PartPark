@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Wersja | 1.12 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05 i 2026-12-06; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma cztery ekrany: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik; konto może mieć kilka ról i wybiera perspektywę w nagłówku), 2026-12-07 |
+| Wersja | 1.13 (szkic MVP po decyzjach właściciela PartPark z 2026-12-05, 2026-12-06 i 2026-12-07; logowanie jest wdrożone od 2026-12-06; ścieżka klienta do kroku „Części” i ekran „Konta i role” są zbudowane 2026-12-06; w bazie są dane przykładowe „Rowery” z instrukcjami wymiany; sBoM Studio ma cztery ekrany: Repozytorium z importem pliku STEP, Przegląd, Publikacja i Cennik; konto może mieć kilka ról i wybiera perspektywę w nagłówku; ekrany „Zapytanie” i „Potwierdzenie” są zbudowane 2026-12-07 z plikami PDF i XML do pobrania, a wysyłka e-mailem jest następnym krokiem), 2026-12-07 |
 | Źródła | [brief.md](./docs/brief.md), części 1–6 · [wyniki-testow.md](./docs/wyniki-testow.md) · [prototyp, wersja 12](https://partpark-prototype.vercel.app/partpark-prototyp.html) |
 
 Oznaczenie `[DO USTALENIA: …]` to pytanie otwarte z osobą, która je rozstrzyga.
@@ -30,7 +30,7 @@ PartPark to aplikacja dla serwisantów i pracowników utrzymania ruchu, którzy 
   - Utrata dostępu: hasło albo aplikację uwierzytelniającą resetuje ręcznie administrator PartPark. Ekran logowania podaje adres, pod który użytkownik ma napisać.
   - Drugi składnik: w pierwszym wydaniu jest nim aplikacja uwierzytelniająca, np. Google Authenticator. Ustawienia MFA w module administratora (N8) dodają wybór: kod na e-mail, kod SMS albo aplikacja uwierzytelniająca.
   - Dane: klient widzi wyłącznie wersję sBoM i ceny opublikowane w sBoM Studio. Ceny są poglądowe, a ostateczną ofertę przesyła BOK. Część zamienna bez indeksu albo bez ceny poglądowej blokuje publikację. Dane są przechowywane w Unii Europejskiej.
-  - Dane firmy: sześć pól formularza zapytania (firma, osoba kontaktowa, NIP, telefon, e-mail, adres dostawy) wpisuje administrator PartPark przy zakładaniu konta. Klient może je zmienić dla jednego zapytania.
+  - Dane firmy: sześć pól formularza zapytania (firma, osoba kontaktowa, NIP, telefon, e-mail, adres dostawy) wpisuje administrator PartPark przy zakładaniu konta. Klient może je zmienić dla jednego zapytania. W bazie to sześć pól profilu konta, które administrator wpisuje w panelu Supabase; aplikacja ich nie zmienia.
   - Poczta: w MVP zapytania wychodzą z konta pocztowego platformy na adres BOK, który ustawia administrator producenta. W wersji demo jest to jedno testowe konto gmail.com dla wszystkich producentów: dla celów demonstracyjnych serwerem poczty jest gmail.com. Docelowo każdy producent ma własny serwer pocztowy i konfiguruje go w module administratora (N10). Gdy serwer odrzuci wiadomość, klient dostaje informację, że ma skontaktować się z BOK i wysłać zapytanie na ustalony adres e-mail, oraz może pobrać pliki PDF i XML.
   - Zastrzeżenie cenowe: w MVP i w wersji demo obowiązuje treść robocza, jedna dla wszystkich producentów: „Ceny są poglądowe i nie stanowią oferty handlowej. Wymagają potwierdzenia przez biuro obsługi klienta, które prześle ostateczną ofertę.” Przed startem produkcyjnym zatwierdza ją prawnik.
   - Pliki STEP: import przyjmuje plik do 20 MB. Pliki STEP do prób ma właściciel PartPark lokalnie, na swoim komputerze.
@@ -49,9 +49,9 @@ Must-have to funkcje, bez których klient nie przejdzie głównej ścieżki z se
 | M2 Katalog wszystkich opublikowanych produktów i wybór produktu (K1) | N2 Propozycje automatu z pewnością i uzasadnieniem (S2) | Praca biura obsługi klienta i ostateczna oferta — BOK pracuje poza aplikacją |
 | M3 Model serwisowy: obrót, przybliżenie, rozsunięcie, zaznaczanie dowolnej liczby części (K2) | N3 „Zobacz jako klient” po publikacji (S3) | Ceny indywidualne — ceny w aplikacji są poglądowe |
 | M4 Komplet: elementy zależne dobierane i podświetlane same, z cenami poglądowymi (K2, K3) | N4 Cennik poglądowy: import CSV z podglądem zmian, wzór CSV, historia cen, trend (S4); zbudowany 2026-12-06 | Aplikacje w sklepach mobilnych — aplikacja działa w przeglądarce |
-| M5 Zapytanie ofertowe: pozycje pogrupowane po producentach, formularz z domyślnymi danymi firmy klienta, „Wyślij zapytanie ofertowe” (K3) (dotyczy: Ewa, Cezary) | N5 Generowanie modeli 3D przez Claude AI ze zdjęć PNG oraz rysunków DWG zapisanych jako PDF albo PNG; konfiguracja API Claude w module administratora | Wyszukiwarka i filtr branż w katalogu — są w prototypie, nie ma ich w briefie; na starcie największy producent ma do 20 produktów, więc lista kart wystarcza |
-| M6 Wysyłka zapytania e-mailem do BOK producenta z konta pocztowego platformy, z plikami XML i PDF; gdy serwer odrzuci wiadomość, informacja dla klienta o kontakcie z BOK i pobranie plików (dotyczy: Ewa, Cezary) | N6 Opcjonalna integracja z ERP w zakresie indeksów i cen oraz jej konfiguracja w module administratora | Widok „Zbiorczo po indeksach”, „Kopiuj listę indeksów”, autoobrót i wyszarzanie niezaznaczonych części — są w prototypie, nie ma ich w briefie |
-| M7 Potwierdzenie: podgląd i pobranie plików PDF i XML (K4) (dotyczy: Ewa, Cezary) | N7 wypadł z zakresu 2026-12-06: klient widzi wszystkie opublikowane produkty, więc wniosek o dostęp do produktów kolejnego producenta nie ma zastosowania | Lista „Moje zapytania” z historią i statusem — nie ma jej w briefie |
+| M5 Zapytanie ofertowe: pozycje pogrupowane po producentach, formularz z domyślnymi danymi firmy klienta, „Wyślij zapytanie ofertowe” (K3) (dotyczy: Ewa, Cezary) (zbudowane 2026-12-07; do czasu M6 przycisk nazywa się „Utwórz zapytanie ofertowe”) | N5 Generowanie modeli 3D przez Claude AI ze zdjęć PNG oraz rysunków DWG zapisanych jako PDF albo PNG; konfiguracja API Claude w module administratora | Wyszukiwarka i filtr branż w katalogu — są w prototypie, nie ma ich w briefie; na starcie największy producent ma do 20 produktów, więc lista kart wystarcza |
+| M6 Wysyłka zapytania e-mailem do BOK producenta z konta pocztowego platformy, z plikami XML i PDF; gdy serwer odrzuci wiadomość, informacja dla klienta o kontakcie z BOK i pobranie plików (dotyczy: Ewa, Cezary) (następny krok po M5 i M7) | N6 Opcjonalna integracja z ERP w zakresie indeksów i cen oraz jej konfiguracja w module administratora | Widok „Zbiorczo po indeksach”, „Kopiuj listę indeksów”, autoobrót i wyszarzanie niezaznaczonych części — są w prototypie, nie ma ich w briefie |
+| M7 Potwierdzenie: podgląd i pobranie plików PDF i XML (K4) (dotyczy: Ewa, Cezary) (zbudowane 2026-12-07, z pobraniem ZIP, PDF i XML) | N7 wypadł z zakresu 2026-12-06: klient widzi wszystkie opublikowane produkty, więc wniosek o dostęp do produktów kolejnego producenta nie ma zastosowania | Lista „Moje zapytania” z historią i statusem — nie ma jej w briefie |
 | M8 sBoM Studio: repozytorium modeli i import modelu z pliku STEP do 20 MB (S1) | N8 Ustawienia MFA w module administratora: wybór drugiego składnika spośród kodu na e-mail, kodu SMS i aplikacji uwierzytelniającej | Ponawianie wysyłki, log doręczeń i wiadomość testowa w ustawieniach poczty — nie ma ich w briefie |
 | M9 sBoM Studio: zatwierdzanie części, indeks, cena poglądowa, komplet, indeksy dopisywane ręcznie (S2) | N9 Instrukcje wymiany dla zaznaczonych części (ekran „Instrukcje” z prototypu); tabela instrukcji i instrukcje dla rowerów są w bazie od 2026-12-06, ekranu jeszcze nie ma | Zaproszenia i odbieranie dostępu przez administratora producenta — konta zakłada administrator PartPark |
 | M10 sBoM Studio: publikacja wersji sBoM z cenami; część bez indeksu albo bez ceny blokuje publikację (S3) | N10 Własny serwer pocztowy producenta konfigurowany w module administratora | Dziennik zdarzeń — nie ma go w briefie |
@@ -101,6 +101,7 @@ Zmieniam względem prototypu (źródło zmian: brief, część 6, z ustaleniami 
 - formularz zapytania ma wpisane domyślne dane firmy klienta zamiast danych demonstracyjnych;
 - gdy serwer pocztowy odrzuci wiadomość, klient widzi informację o kontakcie z BOK i adresie e-mail oraz może pobrać pliki PDF i XML;
 - dochodzą trzy ekrany: logowanie, „Konta i role” dla administratora PartPark oraz sekcja „Poczta” w module administratora;
+- do czasu wysyłki e-mailem (M6) główna akcja kroku 3 nazywa się „Utwórz zapytanie ofertowe”, a potwierdzenie mówi, że pliki trzeba wysłać na adres BOK samemu; obok „Pobierz ZIP (XML + PDF)” są przyciski „Pobierz PDF” i „Pobierz XML”, których wymaga US6 K4; „Kopiuj XML” z prototypu nie wraca;
 - ekran „Instrukcje” jest w nice-to-have i nie wchodzi do pierwszego wydania, a dodatki wymienione w kolumnie „Poza zakresem” nie wchodzą do MVP.
 
 ## 5. User stories must-have
@@ -170,6 +171,8 @@ Historia odpowiada na uwagę o braku zapytania ofertowego (dotyczy: Ewa, Cezary)
 - K4 Zostawiam puste pole wymagane i klikam „Wyślij zapytanie ofertowe” → zostaję na kroku 3 i widzę komunikat „Uzupełnij pola: …”.  
   Sprawdzam: kasuję NIP i klikam przycisk; zaliczone, gdy widzę komunikat, a pasek kroków nadal pokazuje krok 3.
 
+Stan 2026-12-07: ekran jest zbudowany. Do czasu M6 przycisk nazywa się „Utwórz zapytanie ofertowe”, a w kryteriach K3 i K4 zamiast wysłania jest utworzenie zapytania. Adres BOK w grupie producenta aplikacja czyta z bazy; dopóki nie ma sekcji „Poczta” (US10), wpisuje go administrator PartPark w panelu Supabase. Każda część to 1 sztuka; ilości pozycji kompletu pochodzą z sBoM.
+
 ### US6 · Wysyłka e-mailem i potwierdzenie (M6, M7)
 
 Jako klient chcę wysłać zapytanie do producenta i dostać potwierdzenie, żeby wiedzieć, że biuro obsługi klienta ma komplet indeksów do wyceny.
@@ -184,6 +187,8 @@ Historia odpowiada na uwagę o braku wysyłania zapytania ofertowego (dotyczy: E
   Sprawdzam: klikam przycisk; zaliczone, gdy na liście pobranych plików jest plik ZIP, a w nim XML i PDF.
 - K4 Serwer pocztowy odrzuca wiadomość → widzę informację, że zapytanie nie zostało wysłane, że mam skontaktować się z biurem obsługi klienta i wysłać zapytanie ofertowe na podany adres e-mail BOK, oraz przyciski pobrania plików PDF i XML.  
   Sprawdzam: w środowisku testowym administrator PartPark ustawia błędne hasło konta pocztowego, a ja wysyłam zapytanie; zaliczone, gdy widzę tę informację z adresem e-mail BOK producenta i pobieram plik ZIP z XML i PDF.
+
+Stan 2026-12-07: zbudowany jest ekran „Potwierdzenie” bez wysyłki. Działają K2 i K3, a także pobranie samego PDF i samego XML. Ekran pokazuje numer zapytania i adres BOK, a zamiast informacji o wysłaniu zdanie, że pliki trzeba wysłać e-mailem na ten adres, bo wysyłka z aplikacji dojdzie w następnej wersji; to ten sam stan, który K4 opisuje dla odrzuconej wiadomości. Numer zapytania nadaje przeglądarka (RFQ-data-liczba losowa-numer producenta) i nie jest zapisany w bazie. K1 i K4 czekają na M6. Zmiana zaznaczenia albo danych po utworzeniu zapytania unieważnia potwierdzenie.
 
 ### US7 · Repozytorium i import modelu ze STEP (M8)
 
@@ -235,7 +240,7 @@ Jako administrator producenta chcę ustawić adres biura obsługi klienta, żeby
 - K4 Konto bez roli administratora otwiera adres modułu → widzi komunikat o braku dostępu.
   Sprawdzam: wklejam adres modułu, zalogowany jako klient; zaliczone, gdy nie widzę żadnego pola ustawień.
 
-Danych konta pocztowego platformy w module nie widać. W wersji demo wszystkie zapytania wychodzą z jednego testowego konta gmail.com. Własny serwer pocztowy producenta to funkcja N10.
+Do czasu sekcji „Poczta” adres BOK wpisuje administrator PartPark w panelu Supabase (pole `bok_email` producenta); ekran „Zapytanie” i pliki zapytania już go pokazują. Danych konta pocztowego platformy w module nie widać. W wersji demo wszystkie zapytania wychodzą z jednego testowego konta gmail.com. Własny serwer pocztowy producenta to funkcja N10.
 
 ### US11 · Konta i role (M12)
 
@@ -277,6 +282,7 @@ Perspektywy otwierają się w kolejności: Administrator, Producent, Klient. Rol
   - Trzeci krok jest zbudowany 2026-12-06: sBoM Studio dla właściciela produktu, ekrany Repozytorium, Przegląd i Publikacja (US7 K1, US8, US9) dla modeli, które są już w bazie. Właściciel produktu pracuje na wersji roboczej, której klient nie widzi; do katalogu klientów zmiany przenosi dopiero publikacja.
   - Czwarty krok jest zbudowany 2026-12-06: nowy produkt z pliku STEP (US7 K2–K4) i ekran „Cennik” (N4). Cennik pokazuje wszystkie indeksy producenta: części zamienne i indeksy serwisowe. Nową cenę właściciel produktu wpisuje w wierszu albo wczytuje z pliku CSV; wiersze pliku z nieznanym indeksem albo błędną ceną trafiają na listę do sprawdzenia. Klient widzi nowe ceny dopiero po „Opublikuj cennik vN”. Każda publikacja zapisuje wersję cennika i zmiany cen, z których powstają trend i historia indeksu. Wdrożone 2026-12-07 razem z trzecim krokiem.
   - Piąty krok jest zbudowany 2026-12-07: kilka ról na jednym koncie (US12). Role konta to trzy niezależne cechy profilu: administrator, klient i przypisany producent. Reguły dostępu sumują uprawnienia ról, a aplikacja pokazuje przełącznik perspektywy kontu, które ma więcej niż jedną rolę.
+  - Szósty krok jest zbudowany 2026-12-07: ekrany klienta „Zapytanie” i „Potwierdzenie” (US5, US6 bez wysyłki). Pliki XML i PDF tworzy przeglądarka klienta; PDF ma osadzony krój z polskimi znakami. Adres BOK producenta i domyślne dane firmy są w bazie i wpisuje je administrator PartPark w panelu Supabase. Wysyłka e-mailem (M6) to następny krok. Migracja jest wykonana w projekcie `partpark`, a strona pokazuje oba ekrany od 2026-12-08 (8:45, commit `24464d6`).
   - Kod aplikacji powstaje w repozytorium `Ynteres/PartPark`, w nowym katalogu obok `prototype/`.
   - Plik STEP zamienia się na model w przeglądarce właściciela produktu (biblioteka Open CASCADE). Import przyjmuje plik do 20 MB, model do 500 elementów. Plik nie wychodzi poza komputer właściciela produktu: do bazy trafiają siatki i nazwy elementów. Import jest sprawdzony na pliku testowym z repozytorium (8 elementów, 91 KB). Próba na plikach STEP, które właściciel PartPark ma lokalnie, jest jeszcze do wykonania (punkt 4 listy „Do sprawdzenia”).
   - Role Klient i Producent, razem z przypisaniem producenta, administrator PartPark nadaje w aplikacji. Zaproszenia, role administratorów, domyślne dane firmy oraz reset hasła i MFA obsługuje w panelu Supabase.
@@ -297,7 +303,7 @@ Do sprawdzenia przed budową. Punkty 1, 2, 7, 8 i 9 są porównane z dokumentacj
 2. Supabase: limit czasu funkcji po stronie serwera i połączenia wychodzące do serwera poczty. Według dokumentacji funkcja działa do 150 sekund w planie darmowym i do 400 sekund w planach płatnych, a połączenia wychodzące na porty 25 i 587 są zablokowane. Portu 465 dokumentacja nie wymienia. Wysyłka przez gmail.com wymaga więc próby na porcie 465 albo użycia API Gmail.
 3. Gmail: logowanie konta technicznego hasłem aplikacji, dzienny limit wysyłki i zasady Google dla wiadomości wysyłanych przez program.
 4. Konwersja STEP w przeglądarce: czas i pamięć dla pliku o rozmiarze 20 MB, na plikach STEP właściciela PartPark. Import jest zbudowany 2026-12-06; czasu i pamięci dla plików tej wielkości agent nie zmierzył.
-5. Pliki XML i PDF zapytania tworzone po stronie serwera, z polskimi znakami w PDF.
+5. Pliki XML i PDF zapytania z polskimi znakami w PDF. Od 2026-12-07 tworzy je przeglądarka klienta (biblioteka jsPDF, krój DejaVu Sans osadzony w pliku); tekst pliku PDF z polskimi znakami sprawdza program `pdftotext` w testach ekranów. [DO USTALENIA: czy przy wysyłce e-mailem (M6) funkcja po stronie serwera tworzy pliki sama, czy wysyła pliki utworzone w przeglądarce].
 6. Plan i limity Supabase dla ok. 500 kont i ok. 100 użytkowników dziennie.
 7. Drugi składnik kodem na e-mail (N8). Dokumentacja Supabase wymienia jako drugi składnik tylko aplikację uwierzytelniającą i telefon (SMS albo WhatsApp). Kod na e-mail wymagałby własnego rozwiązania.
 8. Zaproszenia e-mailem. Według dokumentacji Supabase wbudowana poczta ma limit 2 wiadomości na godzinę, a nowe projekty w planie darmowym nie mogą zmieniać szablonów wiadomości bez własnego serwera SMTP, więc zaproszenie przychodzi na początku po angielsku. Sprawdzone w projekcie 2026-12-06: zaproszenie działa przy wyłączonej rejestracji.
