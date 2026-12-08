@@ -5,8 +5,9 @@ import { supabase } from './supabase'
 
 /**
  * Zapytanie ofertowe (SPEC: US5, US6; ekrany K3 „Zapytanie” i K4 „Potwierdzenie”).
- * Pliki XML i PDF powstają w przeglądarce klienta. Wysyłki e-mailem jeszcze nie ma: klient pobiera pliki
- * i wysyła je sam na adres biura obsługi klienta (BOK) producenta. Układ plików jest taki jak w prototypie.
+ * Pliki XML i PDF powstają w przeglądarce klienta. Układ plików jest taki jak w prototypie.
+ * Wysyłka e-mailem idzie przez funkcję Supabase „wyslij-zapytanie” (supabase/functions). Gdy funkcja nie jest
+ * włączona, klient pobiera pliki i wysyła je sam na adres biura obsługi klienta (BOK) producenta.
  */
 
 export type RfqForm = {
@@ -169,10 +170,11 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 /**
- * Jedno zapytanie na producenta. Numer: RFQ-RRRRMMDD-NNNN-k, gdzie NNNN jest losowe, a k to kolejny producent.
- * Numer nadaje przeglądarka i nie jest nigdzie zapisany; zapis zapytań dojdzie razem z wysyłką e-mailem.
+ * Jedno zapytanie na producenta. Numer: RFQ-RRRRMMDD-NNNN-k, gdzie k to kolejny producent.
+ * Przy wysyłce e-mailem numery nadaje baza (`numbers`, z rezerwacji). Bez wysyłki NNNN jest losowe,
+ * a numer nadaje przeglądarka i nie jest nigdzie zapisany.
  */
-export function buildRfqs(list: Group[], models: Map<string, Model>, form: RfqForm, date = new Date()): Rfq[] {
+export function buildRfqs(list: Group[], models: Map<string, Model>, form: RfqForm, date = new Date(), numbers?: string[]): Rfq[] {
   const rnd = 1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000)
   const stamp = day(date).replaceAll('-', '')
   return list.map((g, i) => {
@@ -199,7 +201,7 @@ export function buildRfqs(list: Group[], models: Map<string, Model>, form: RfqFo
       }
     }
     return {
-      no: `RFQ-${stamp}-${rnd}-${i + 1}`,
+      no: numbers?.[i] ?? `RFQ-${stamp}-${rnd}-${i + 1}`,
       date,
       producer: g.producer,
       lines,
@@ -293,6 +295,63 @@ export function rfqZip(r: Rfq, pdf: Uint8Array): Uint8Array {
     { [`${r.no}.xml`]: strToU8(rfqXml(r)), [`${r.no}.pdf`]: [pdf, { level: 0 }] },
     { level: 6, mtime: r.date },
   )
+}
+
+/** Plik PDF zapytania. Biblioteka PDF jest w osobnej paczce, pobieranej dopiero przy pierwszym pliku. */
+export const rfqPdfOf = async (r: Rfq) => (await import('./rfqPdf')).rfqPdf(r)
+
+const FN = 'wyslij-zapytanie'
+
+/** Czy wysyłka e-mailem jest włączona: funkcja istnieje i ma klucz usługi pocztowej. Każdy błąd znaczy „nie”. */
+export async function mailReady(): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.functions.invoke(FN, { method: 'GET' })
+    return !error && (data as { ready?: unknown } | null)?.ready === true
+  } catch {
+    return false
+  }
+}
+
+export type Reserved = { producerId: string; no: string; bok: string | null }
+
+/** Wyczerpany limit 20 wysyłek na dobę (baza zwraca wskazówkę `limit`). */
+export class LimitError extends Error {}
+
+/** Rezerwacja numerów w bazie: jeden na producenta, w podanej kolejności, z adresem BOK zapisanym w bazie. */
+export async function reserveRfqs(producerIds: string[]): Promise<Reserved[]> {
+  const { data, error } = await supabase.rpc('reserve_rfqs', { p_producers: producerIds })
+  if (error) throw error.hint === 'limit' ? new LimitError(error.message) : error
+  const rows = data as { producer_id: string; rfq_number: string; bok_email: string | null }[]
+  return producerIds.map((id) => {
+    const row = rows.find((r) => r.producer_id === id)
+    if (!row) throw new Error('Brak numeru zapytania dla producenta.')
+    return { producerId: id, no: row.rfq_number, bok: row.bok_email }
+  })
+}
+
+export type Delivery = { ok: true } | { ok: false; reason: string }
+
+function base64(bytes: Uint8Array) {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+/**
+ * Wysyłka jednego zapytania. Adresata wybiera funkcja na serwerze: adres BOK zapisany przy rezerwacji numeru.
+ * Odpowiedź BOK trafia na e-mail z formularza i do skrzynki platformy.
+ */
+export async function sendRfq(r: Rfq, pdf: Uint8Array): Promise<Delivery> {
+  try {
+    const { data, error } = await supabase.functions.invoke(FN, {
+      body: { number: r.no, pdf: base64(pdf), xml: rfqXml(r), replyTo: r.form.email.trim() },
+    })
+    const answer = data as { ok?: boolean; reason?: string } | null
+    if (error || !answer) return { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }
+    return answer.ok ? { ok: true } : { ok: false, reason: answer.reason ?? 'Serwer poczty odrzucił wiadomość.' }
+  } catch {
+    return { ok: false, reason: 'Nie udało się połączyć z serwerem poczty.' }
+  }
 }
 
 /** Pobranie pliku przez przeglądarkę. Adres pliku żyje kilka sekund i nie wychodzi poza kartę. */
