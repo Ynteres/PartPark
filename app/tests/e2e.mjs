@@ -1,14 +1,16 @@
-// Testy ekranów w przeglądarce (Playwright, Chromium): logowanie, ścieżka klienta „Produkt → Części”
-// panel administratora „Konta i role” i sBoM Studio producenta z cennikiem i importem pliku STEP.
+// Testy ekranów w przeglądarce (Playwright, Chromium): logowanie, ścieżka klienta „Produkt → Części → Zapytanie →
+// Potwierdzenie” z plikami PDF, XML i ZIP, panel administratora „Konta i role” i sBoM Studio producenta
+// z cennikiem i importem pliku STEP.
 // Aplikacja jest budowana i podawana z nagłówkami z vercel.json, razem z Content-Security-Policy.
 // Supabase zastępuje atrapa odpowiedzi HTTP w tym pliku: testy sprawdzają zachowanie ekranów,
 // a reguły dostępu w bazie sprawdza osobno tests/rls.test.mjs.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
+import { strFromU8, unzipSync } from 'fflate'
 import { chromium } from 'playwright'
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -59,11 +61,21 @@ const jwt = (user, aal) => {
   const payload = { sub: user.id, email: user.email, role: 'authenticated', aal, amr: [{ method: 'password', timestamp: now }], iat: now, exp: now + 3600, session_id: 's-' + user.id }
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.podpis`
 }
+// Producent C nie ma adresu BOK: tak wygląda producent, któremu administrator jeszcze go nie wpisał.
 const PRODUCERS = [
-  { id: 'pr-b', name: 'Producent B' },
-  { id: 'pr-c', name: 'Producent C' },
-  { id: 'pr-d', name: 'Producent D' },
+  { id: 'pr-b', name: 'Producent B', bok_email: 'bok@producent-b.example' },
+  { id: 'pr-c', name: 'Producent C', bok_email: null },
+  { id: 'pr-d', name: 'Producent D', bok_email: 'bok@producent-d.example' },
 ]
+// Domyślne dane firmy konta klienta, wpisane przez administratora PartPark. Dane fikcyjne, bez osób i adresów.
+const COMPANY = {
+  company_name: 'Serwis testowy',
+  contact_person: 'Kierownik utrzymania ruchu',
+  tax_id: '0000000000',
+  phone: '000 000 000',
+  contact_email: 'serwis@firma.example',
+  delivery_address: 'Hala 1, zakład testowy',
+}
 const PRODUCTS = [
   { id: 'p1', producer_id: 'pr-b', code: 'PT-2500', name: 'Wózek paletowy ręczny PT 2500', sbom_version: 2, sbom_published_on: '2026-11-03', producers: { name: 'Producent B' } },
   { id: 'p2', producer_id: 'pr-c', code: 'ER-300', name: 'Krzesło obrotowe Ergo 300', sbom_version: 7, sbom_published_on: '2026-11-15', producers: { name: 'Producent C' } },
@@ -74,7 +86,7 @@ const PRODUCTS = [
 // Role się sumują: administrator widzi wszystko, klient produkty z opublikowaną wersją sBoM, producent także swoje szkice.
 const visible = (u, list = PRODUCTS) =>
   list.filter((p) => u.is_administrator || (u.is_client && p.sbom_version) || (u.producer_id && p.producer_id === u.producer_id))
-const profile = (u) => ({ user_id: u.id, email: u.email, is_administrator: u.is_administrator, is_client: u.is_client, producer_id: u.producer_id })
+const profile = (u) => ({ user_id: u.id, email: u.email, is_administrator: u.is_administrator, is_client: u.is_client, producer_id: u.producer_id, ...(u.company ?? {}) })
 
 // Części, komplety i kształty modeli pochodzą z prawdziwych plików supabase/migrations i supabase/seed.sql,
 // wczytanych do bazy w pamięci. Atrapa oddaje je w takim kształcie, w jakim zwraca je Data API.
@@ -119,7 +131,7 @@ function freshDb() {
   const u = (id, email, role, producer_id = null, factor = true) => ({ id, email, is_administrator: role === 'administrator', is_client: role === 'klient', producer_id, password: PASSWORD, factors: factor ? [{ id: 'f-' + id, factor_type: 'totp', status: 'verified' }] : [] })
   return {
     users: [
-      u('u-klient', 'klient@partpark.example', 'klient'),
+      { ...u('u-klient', 'klient@partpark.example', 'klient'), company: COMPANY },
       u('u-producent', 'producent@partpark.example', 'producent', 'pr-b'),
       u('u-admin', 'administrator@partpark.example', 'administrator'),
       u('u-nowy', 'nowy@partpark.example', 'klient', null, false),
@@ -214,7 +226,8 @@ async function handle(route, db) {
   if (path === '/rest/v1/producers') {
     if (claims.aal !== 'aal2') return send(200, [])
     const mine = visible(me, db.products).map((p) => p.producer_id)
-    return send(200, PRODUCERS.filter((x) => me.is_administrator || mine.includes(x.id)))
+    const wanted = (url.searchParams.get('id') ?? '').match(/^in\.\((.*)\)$/)?.[1].split(',')
+    return send(200, PRODUCERS.filter((x) => (me.is_administrator || mine.includes(x.id)) && (!wanted || wanted.includes(x.id))))
   }
   if (path === '/rest/v1/parts') {
     if (claims.aal !== 'aal2') return send(200, [])
@@ -345,7 +358,8 @@ async function handle(route, db) {
 // (msedge albo chrome), gdy Chromium nie da się pobrać.
 const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {})
 async function open(path = '/', { offline = false, viewport = { width: 390, height: 844 } } = {}) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })
+  // Zmienna COLOR_SCHEME=dark uruchamia scenariusze w ciemnym motywie (do przeglądu zrzutów).
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: process.env.SHOTS ? 2 : 1, colorScheme: process.env.COLOR_SCHEME === 'dark' ? 'dark' : 'light' })
   const db = freshDb()
   const problems = []
   await ctx.route(API + '/**', (route) => (offline ? route.abort('internetdisconnected') : handle(route, db)))
@@ -646,9 +660,25 @@ await scenario('klient na komputerze: karta produktu otwiera model, część z k
   await t.page.click('.sb-acts button:has-text("Komplet")')
   ok((await t.page.locator('.sb-list li').count()) === 4, 'pozycje kompletu wirnika')
   ok((await bar()).includes('Część z kompletem: ok. 1099,40 zł'), 'suma części z kompletem: ' + (await bar()))
+  // Zrzut do dokumentów i prezentacji: rozsunięty model z zaznaczonym wirnikiem i otwartym kompletem.
+  if (process.env.SHOTS) {
+    await t.page.click('.model-head .secondary')
+    await t.page.waitForTimeout(1200)
+    // Przybliżenie kółkiem myszy, żeby części były widoczne na zrzucie; po zrzucie widok wraca.
+    const box = await t.page.locator('.viewer canvas').boundingBox()
+    await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const steps = Number(process.env.SHOT_ZOOM ?? 18)
+    for (let i = 0; i < steps; i++) await t.page.mouse.wheel(0, -120)
+    await t.page.waitForTimeout(600)
+    await snap(t, '7b-czesci-zaznaczony-wirnik')
+    for (let i = 0; i < steps; i++) await t.page.mouse.wheel(0, 120)
+    await t.page.waitForTimeout(600)
+    await t.page.click('.model-head .secondary')
+    await t.page.waitForTimeout(900)
+  }
   const info = async () => flat(await t.page.locator('.act-info').innerText())
   ok((await info()).includes('Zaznaczone: 1 · indeksy: 5 szacunkowo netto ok. 1099,40 zł · ceny poglądowe'), 'pasek akcji: ' + (await info()))
-  ok((await next.isDisabled()) && (await next.getAttribute('title')).includes('następnej wersji'), 'przycisk „Dalej: zapytanie” po zaznaczeniu')
+  ok(!(await next.isDisabled()) && !(await next.getAttribute('title')), 'przycisk „Dalej: zapytanie” po zaznaczeniu')
 
   // Uszczelnienie zaznaczone osobno nie liczy się drugi raz w komplecie wirnika.
   await t.page.click('.prow:has-text("Uszczelnienie mechaniczne")')
@@ -695,6 +725,223 @@ await scenario('klient na telefonie: zakładki Model, Lista części, Zaznaczone
   await snap(t, '8-czesci-telefon')
   const fits = await t.page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)
   ok(fits, 'ekran „Części” nie mieści się w oknie telefonu')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+// Wspólne kroki ścieżki zapytania.
+const flat = (s) => s.replace(/\s+/g, ' ').trim()
+async function asClient(viewport) {
+  const t = await open('/', viewport ? { viewport } : {})
+  await waitTitle(t, 'Zaloguj się')
+  await t.signIn('klient@partpark.example')
+  await waitTitle(t, 'Wpisz kod z aplikacji uwierzytelniającej')
+  await t.code()
+  await waitTitle(t, 'Katalog')
+  return t
+}
+async function pick(t, product, part) {
+  if (!(await t.page.locator('h1', { hasText: 'Katalog' }).count())) {
+    await t.page.click('.actbar .secondary:has-text("Produkt")')
+    await waitTitle(t, 'Katalog')
+  }
+  await t.page.click(`.card-btn:has-text("${product}")`)
+  await t.page.waitForSelector('.viewer[data-ready=tak] canvas')
+  if (await t.page.locator('.tab-list').isVisible()) await t.page.click('.tab-list')
+  await t.page.click(`.prow:has-text("${part}")`)
+}
+async function toRfq(t) {
+  await t.page.click('.actbar .primary')
+  await waitTitle(t, 'Zapytanie ofertowe')
+  // Główna akcja czeka na adresy producentów.
+  await t.page.waitForFunction(() => !document.querySelector('.actbar .primary')?.disabled)
+}
+// Tekst pliku PDF przez pdftotext (pakiet poppler). Gdy programu nie ma, ten jeden test jest pomijany.
+function pdfText(bytes) {
+  try {
+    return execFileSync('pdftotext', ['-layout', '-', '-'], { input: Buffer.from(bytes) }).toString('utf8')
+  } catch (e) {
+    if (e.code === 'ENOENT') return null
+    throw e
+  }
+}
+
+await scenario('klient na komputerze: zapytanie ofertowe, potwierdzenie, pliki PDF, XML i ZIP', async () => {
+  const t = await asClient({ width: 1280, height: 800 })
+  const now = async () => flat(await t.page.locator('.st-now').innerText())
+  const step = (name) => t.page.locator('.st', { hasText: name })
+  ok((await step('Zapytanie').isDisabled()) && (await step('Potwierdzenie').isDisabled()), 'kroki 3 i 4 dostępne bez zaznaczenia')
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  ok(!(await step('Zapytanie').isDisabled()) && (await step('Potwierdzenie').isDisabled()), 'krok 3 po zaznaczeniu albo krok 4 przed utworzeniem zapytania')
+
+  // US5 K1: pozycje, suma, zastrzeżenie. Kwoty mają dopisek „ok.” albo stoją pod nazwą „Szacunkowo netto” (US4 K3).
+  await toRfq(t)
+  ok((await now()).startsWith('Krok 3 z 4 · Zapytanie'), 'pasek kroków: ' + (await now()))
+  ok((await t.page.locator('.ord-part').count()) === 1 && (await t.page.locator('.ord-kit').count()) === 4, 'pozycje: ' + (await t.page.locator('.ord-part, .ord-kit').count()))
+  ok(flat(await t.page.locator('.ord-pr').innerText()) === 'Producent D · zapytanie trafi na bok@producent-d.example', 'wiersz producenta: ' + flat(await t.page.locator('.ord-pr').innerText()))
+  ok(flat(await t.page.locator('.ord-prod').innerText()) === 'Pompa odśrodkowa HT 50-160 HT-50-160 · sBoM v4', 'wiersz produktu: ' + flat(await t.page.locator('.ord-prod').innerText()))
+  ok(flat(await t.page.locator('.grand').innerText()) === 'Szacunkowo netto 1099,40 zł', 'suma: ' + flat(await t.page.locator('.grand').innerText()))
+  ok(flat(await t.page.locator('.ord-count').innerText()) === '5 indeksów · 1 zapytanie · bez VAT i dostawy', 'liczniki: ' + flat(await t.page.locator('.ord-count').innerText()))
+  ok((await t.page.locator('.price-notice').innerText()).startsWith('i\nCeny są poglądowe i nie stanowią oferty handlowej.') || (await t.page.locator('.price-notice').innerText()).includes('Ceny są poglądowe i nie stanowią oferty handlowej.'), 'zastrzeżenie cenowe')
+  const vals = await t.page.locator('.ord-val').allInnerTexts()
+  ok(vals.length === 5 && vals.every((v) => v.startsWith('ok. ')), 'kwoty bez „ok.”: ' + vals.join(' | '))
+  ok((await t.page.locator('.ord-sums').count()) === 0, 'sumy producentów przy jednym producencie')
+  ok(flat(await t.page.locator('.act-info').innerText()) === 'Szacunkowo netto ok. 1099,40 zł 5 indeksów · 1 zapytanie · ceny poglądowe, to nie oferta', 'pasek akcji: ' + flat(await t.page.locator('.act-info').innerText()))
+  ok((await t.page.locator('.actbar .primary').innerText()) === 'Utwórz zapytanie ofertowe', 'nazwa głównej akcji')
+
+  // US5 K3: dane domyślne z profilu klienta.
+  const value = (id) => t.page.inputValue('#f-' + id)
+  const defaults = [await value('company'), await value('person'), await value('nip'), await value('phone'), await value('email'), await value('site')]
+  ok(defaults.join('|') === Object.values(COMPANY).join('|'), 'dane domyślne: ' + defaults.join('|'))
+  await snap(t, '23-zapytanie')
+
+  // US5 K4: puste pole wymagane zatrzymuje na kroku 3, fokus trafia na to pole.
+  await t.page.fill('#f-nip', '')
+  await t.page.click('.actbar .primary')
+  ok((await t.alert()).includes('Uzupełnij pola: NIP.'), 'komunikat: ' + (await t.alert()))
+  ok((await now()).startsWith('Krok 3 z 4'), 'po błędzie: ' + (await now()))
+  const focused = await t.page.waitForFunction(() => document.activeElement?.id === 'f-nip', null, { timeout: 3000 }).then(() => true, () => false)
+  ok(focused, 'fokus po błędzie')
+  ok((await t.page.getAttribute('#f-nip', 'aria-invalid')) === 'true', 'pole NIP nie jest oznaczone jako błędne')
+  await t.page.fill('#f-nip', '0000000000')
+  ok((await t.page.getAttribute('#f-nip', 'aria-invalid')) === null, 'oznaczenie błędu zostaje po wpisaniu wartości')
+  await t.page.fill('#f-email', 'serwis-bez-domeny')
+  await t.page.click('.actbar .primary')
+  ok((await t.alert()).includes('Wpisz poprawny adres e-mail.'), 'komunikat o adresie e-mail: ' + (await t.alert()))
+  await t.page.fill('#f-email', COMPANY.contact_email)
+  // Zmiana dla tego jednego zapytania.
+  await t.page.fill('#f-site', 'Hala 3, zakład testowy')
+  await t.page.click('.more summary')
+  await t.page.fill('#f-serial', 'SN-TEST-01')
+  await t.page.click('label.check')
+
+  // US6 K1 (bez wysyłki): potwierdzenie z numerem i adresem BOK.
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  ok((await now()).startsWith('Krok 4 z 4 · Potwierdzenie'), 'pasek kroków: ' + (await now()))
+  const no = await t.page.locator('.done-meta code').first().innerText()
+  ok(/^RFQ-\d{8}-\d{4}-1$/.test(no), 'numer zapytania: ' + no)
+  ok(flat(await t.page.locator('h1').innerText()) === `Zapytanie ${no} jest gotowe`, 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
+  ok((await t.page.locator('.done-head p').innerText()).includes('Wysyłka z aplikacji dojdzie w następnej wersji'), 'zdanie o wysyłce')
+  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: bok@producent-d.example · numer: ' + no), 'wiersz „Do”: ' + flat(await t.page.locator('.done-meta').innerText()))
+  ok((await t.page.locator('.done [role=alert]').count()) === 0, 'ostrzeżenie o braku adresu BOK')
+
+  // US6 K2: podgląd PDF i XML z tymi samymi pozycjami i sumą.
+  ok((await t.page.locator('.sheet tbody tr').count()) === 5, 'wiersze w podglądzie PDF')
+  ok(flat(await t.page.locator('.sheet-sum').innerText()) === 'Szacunkowa wartość netto: 1099,40 zł', 'suma w podglądzie PDF')
+  const sheet = await t.page.locator('.sheet').innerText()
+  ok(sheet.includes('Dostawa: Hala 3, zakład testowy') && sheet.includes('Nr seryjny: SN-TEST-01') && sheet.includes('z wyceną wymiany przez serwis'), 'dane zamawiającego w podglądzie PDF')
+  await snap(t, '24-potwierdzenie')
+  await t.page.click('.done-bar .seg-btns button:has-text("XML")')
+  const xml = await t.page.locator('.xml').innerText()
+  ok((xml.match(/<Line /g) ?? []).length === 5 && xml.includes('<IndicativeNetTotal>1099.40</IndicativeNetTotal>'), 'XML: pozycje albo suma')
+  ok(xml.includes(`<RfqNumber>${no}</RfqNumber>`) && xml.includes('<CustomerServiceEmail>bok@producent-d.example</CustomerServiceEmail>') && xml.includes('<DeliveryAddress>Hala 3, zakład testowy</DeliveryAddress>'), 'XML: numer, adres BOK albo adres dostawy')
+  ok(xml.includes('<Line number="2" type="kit" parentLine="1" required="true">') && xml.includes('nodeId="imp"/>') && xml.includes('nodeId="mseal"/>'), 'XML: komplet albo element modelu')
+
+  // US6 K3: ZIP z XML i PDF, nazwa z numerem zapytania. PDF z polskimi znakami.
+  const download = async (label) => {
+    const [d] = await Promise.all([t.page.waitForEvent('download'), t.page.click(`.done-dl button:has-text("${label}")`)])
+    return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) }
+  }
+  const zip = await download('Pobierz ZIP')
+  ok(zip.name === no + '.zip', 'nazwa ZIP: ' + zip.name)
+  const files = unzipSync(new Uint8Array(zip.bytes))
+  ok(Object.keys(files).sort().join('|') === `${no}.pdf|${no}.xml`, 'pliki w ZIP: ' + Object.keys(files).join('|'))
+  ok(strFromU8(files[no + '.xml']).trim() === xml.trim(), 'XML w ZIP różni się od podglądu')
+  const pdf = files[no + '.pdf']
+  ok(strFromU8(pdf.subarray(0, 5)) === '%PDF-', 'plik PDF')
+  const text = pdfText(pdf)
+  if (process.env.PDF_DUMP) writeFileSync(process.env.PDF_DUMP, pdf)
+  if (text === null) console.log('  (pominięto: brak programu pdftotext)')
+  else {
+    const one = flat(text)
+    for (const want of ['Zapytanie ofertowe', no, 'Wirnik Ø160, brąz', 'Uszczelnienie mechaniczne Ø32 SiC/SiC/EPDM', 'Nakrętka wirnika M12 (komplet do poz. 1)', 'Dostawa: Hala 3, zakład testowy', 'bok@producent-d.example', 'Szacunkowa wartość netto: 1099,40 zł', 'Ceny są poglądowe i nie stanowią oferty handlowej.'])
+      ok(one.includes(want), 'w tekście PDF brakuje: ' + want)
+  }
+  ok((await download('Pobierz PDF')).name === no + '.pdf', 'nazwa PDF')
+  const x = await download('Pobierz XML')
+  ok(x.name === no + '.xml' && x.bytes.toString('utf8').trim() === xml.trim(), 'plik XML')
+
+  // Powrót do kroku 3: dane zostają. Zmiana danych unieważnia potwierdzenie.
+  await t.page.click('.actbar .secondary:has-text("Zapytanie")')
+  await waitTitle(t, 'Zapytanie ofertowe')
+  ok((await value('site')) === 'Hala 3, zakład testowy', 'dane po powrocie do kroku 3')
+  ok(!(await step('Potwierdzenie').isDisabled()), 'potwierdzenie niedostępne po powrocie bez zmian')
+  await t.page.fill('#f-phone', '000 000 001')
+  ok(await step('Potwierdzenie').isDisabled(), 'zmiana danych nie unieważnia potwierdzenia')
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  ok((await t.page.locator('.done-meta code').first().innerText()) !== '', 'nowy numer zapytania')
+
+  // „Nowe zapytanie”: pusty licznik, a formularz znów ma dane domyślne (US5 K3).
+  await t.page.click('.actbar .secondary:has-text("Nowe zapytanie")')
+  await waitTitle(t, 'Katalog')
+  ok(flat(await t.page.locator('.st-count').innerText()) === 'Zaznaczone: 0', 'licznik po „Nowe zapytanie”')
+  ok(await step('Potwierdzenie').isDisabled(), 'potwierdzenie dostępne po „Nowe zapytanie”')
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  await toRfq(t)
+  ok((await value('site')) === COMPANY.delivery_address && (await value('phone')) === COMPANY.phone, 'nowy formularz bez danych domyślnych: ' + (await value('site')))
+  ok(t.rest().every((c) => c.aal === 'aal2'), 'zapytanie o dane bez drugiego składnika')
+  ok(t.rest().filter((c) => c.path === '/rest/v1/producers').length === 1, 'adresy producentów pobrane więcej niż raz')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('klient: części dwóch producentów to dwa zapytania z różnymi adresami BOK', async () => {
+  const t = await asClient({ width: 1280, height: 800 })
+  await pick(t, 'Wózek paletowy', 'Dyszel z uchwytem')
+  await pick(t, 'Pompa odśrodkowa', 'Wirnik')
+  await toRfq(t)
+  const heads = (await t.page.locator('.ord-pr').allInnerTexts()).map(flat)
+  ok(heads.length === 2 && heads[0].includes('Producent B') && heads[0].includes('bok@producent-b.example') && heads[1].includes('Producent D') && heads[1].includes('bok@producent-d.example'), 'grupy producentów: ' + heads.join(' / '))
+  const sums = (await t.page.locator('.ord-sums div').allInnerTexts()).map(flat)
+  ok(sums.length === 2 && sums.every((x) => x.includes('ok. ')), 'sumy producentów: ' + sums.join(' / '))
+  ok(flat(await t.page.locator('.ord-count').innerText()).includes('2 zapytania'), 'liczba zapytań: ' + flat(await t.page.locator('.ord-count').innerText()))
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  ok(flat(await t.page.locator('h1').innerText()) === 'Utworzono 2 zapytania', 'tytuł: ' + flat(await t.page.locator('h1').innerText()))
+  const tabs = t.page.locator('.done > .seg-btns button')
+  ok((await tabs.allInnerTexts()).join('|') === 'Producent B|Producent D', 'zakładki producentów: ' + (await tabs.allInnerTexts()).join('|'))
+  const meta = async () => flat(await t.page.locator('.done-meta').innerText())
+  const first = await meta()
+  ok(/^Do: bok@producent-b\.example · numer: RFQ-\d{8}-\d{4}-1/.test(first), 'pierwsze zapytanie: ' + first)
+  await tabs.nth(1).click()
+  const second = await meta()
+  ok(/^Do: bok@producent-d\.example · numer: RFQ-\d{8}-\d{4}-2/.test(second), 'drugie zapytanie: ' + second)
+  ok(first.split(' · ')[1].slice(0, -2) === second.split(' · ')[1].slice(0, -2), 'numery zapytań z jednego utworzenia mają różny rdzeń')
+  ok((await t.page.locator('.sheet tbody tr').count()) === 5, 'podgląd drugiego zapytania: pozycje pompy')
+  await snap(t, '25-potwierdzenie-dwa-zapytania')
+  ok(!t.problems.length, t.problems.join(' | '))
+  await t.ctx.close()
+})
+
+await scenario('klient na telefonie: zakładki zapytania, producent bez adresu BOK, ekrany mieszczą się w szerokości', async () => {
+  const t = await asClient()
+  await pick(t, 'Krzesło obrotowe', 'Siłownik gazowy')
+  await toRfq(t)
+  const tabs = await t.page.locator('.rfq .tab:visible').allInnerTexts()
+  ok(tabs.join('|') === 'Pozycje|Dane do zapytania', 'zakładki: ' + tabs.join('|'))
+  ok((await t.page.locator('.rfq-items').isVisible()) && !(await t.page.locator('.rfq-form').isVisible()), 'zakładka „Pozycje”')
+  ok(flat(await t.page.locator('.ord-pr').innerText()).includes('adres biura obsługi klienta nie jest ustawiony'), 'producent bez adresu BOK: ' + flat(await t.page.locator('.ord-pr').innerText()))
+  ok(!(await t.page.locator('.pn-more').isVisible()), 'na telefonie widać dalszą część zastrzeżenia')
+  const wide = () => t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  ok(await wide(), 'ekran „Zapytanie” szerszy niż telefon')
+  await snap(t, '26-zapytanie-telefon')
+  // Błąd w formularzu otwiera zakładkę „Dane do zapytania”.
+  await t.page.click('.rfq .tab-form')
+  await t.page.fill('#f-company', '')
+  await t.page.click('.rfq .tab-items')
+  await t.page.click('.actbar .primary')
+  ok((await t.page.locator('.rfq-form').isVisible()) && (await t.alert()).includes('Uzupełnij pola: Firma.'), 'błąd nie otworzył zakładki „Dane do zapytania”')
+  ok(!(await t.page.locator('#rfq-form-title').isVisible()), 'tytuł formularza powtarza nazwę zakładki')
+  await snap(t, '27-zapytanie-telefon-dane')
+  await t.page.fill('#f-company', 'Serwis testowy')
+  await t.page.click('.actbar .primary')
+  await t.page.waitForSelector('.done')
+  ok((await t.page.locator('.done [role=alert]').innerText()).includes('Producent C: brak adresu biura obsługi klienta'), 'ostrzeżenie o braku adresu BOK')
+  ok(flat(await t.page.locator('.done-meta').innerText()).startsWith('Do: adres nie jest ustawiony'), 'wiersz „Do” bez adresu')
+  ok(await wide(), 'ekran „Potwierdzenie” szerszy niż telefon')
+  await snap(t, '28-potwierdzenie-telefon')
   ok(!t.problems.length, t.problems.join(' | '))
   await t.ctx.close()
 })

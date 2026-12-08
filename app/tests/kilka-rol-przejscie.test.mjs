@@ -58,7 +58,10 @@ before(async () => {
   `)
   // Stan sprzed zmiany: konta z jedną rolą w kolumnie `role`.
   await wykonaj(pliki.slice(0, pliki.indexOf(PRZEJSCIE)))
-  await db.exec(readFileSync(join(root, 'seed.sql'), 'utf8'))
+  // seed.sql pasuje do schematu po wszystkich migracjach. Tu baza jest w stanie sprzed migracji ról,
+  // więc bez kolumny adresu BOK (dochodzi później, w migracji zapytania): wiersze producentów bez tego pola.
+  const seed = readFileSync(join(root, 'seed.sql'), 'utf8').replace('(name, bok_email)', '(name)').replace(/, 'bok@[^']+'\)/g, ')')
+  await db.exec(seed)
   await db.exec(`
     insert into auth.users (id, email) values
       ('${U.admin}', 'administrator@partpark.example'),
@@ -110,7 +113,8 @@ test('między migracjami starsza wersja strony czyta jedną rolę, ale jej nie z
 })
 
 test('migracja porządkowa usuwa kolumnę role, a role kont zostają', async () => {
-  await wykonaj(pliki.slice(pliki.indexOf(PORZADKI)))
+  // Tylko migracja porządkowa: kolejne migracje dodają do profilu własne kolumny (np. dane firmy).
+  await wykonaj([PORZADKI])
   const kolumny = (await db.query(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'profiles' order by 1`)).rows.map((r) => r.column_name)
   assert.deepEqual(kolumny, ['created_at', 'email', 'is_administrator', 'is_client', 'producer_id', 'role_changed_at', 'role_changed_by', 'user_id'])
   assert.equal((await db.query(`select count(*)::int as n from pg_type where typname = 'app_role'`)).rows[0].n, 0)
