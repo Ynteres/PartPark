@@ -18,28 +18,26 @@ Ten plik jest napisany dla osoby, która przejmuje aplikację bez kontaktu z jej
 
 | | |
 |---|---|
-| Wariant budowania | **Vite 8** z React 19 i TypeScript. Aplikacja jednostronicowa (SPA), bez własnego serwera aplikacyjnego: dane, logowanie i wysyłkę obsługuje Supabase. Kod w katalogu `app/` |
-| Node.js | **22 lub nowszy** (`"engines": { "node": ">=22" }` w `app/package.json`). Testy przechodziły na Node.js 22.23. Vercel buduje na Node.js 26.x (ustawienie projektu) |
-| Port lokalnie | **5173** dla `npm run dev` (domyślny port Vite, bez zmian w konfiguracji); **4173** dla `npm run preview` (podgląd zbudowanej wersji) |
+| Wariant budowania | **Vite 8** z React 19 i TypeScript: aplikacja jednostronicowa (SPA) bez własnego serwera; dane, logowanie i wysyłkę obsługuje Supabase. Kod w `app/` |
+| Node.js | **22 lub nowszy** (`engines` w `app/package.json`); testy przechodziły na 22.23. Vercel buduje na Node.js 26.x |
+| Port lokalnie | **5173** (`npm run dev`, domyślny port Vite); **4173** (`npm run preview`) |
 | Budowanie | `npm run build`, czyli `tsc -b && vite build`; wynik w `app/dist/` |
-| Hosting | Vercel, projekt z katalogiem głównym `app`; nagłówki bezpieczeństwa są w `app/vercel.json` |
-| Zaplecze | Supabase: PostgreSQL z regułami dostępu, logowanie z kodem TOTP, funkcja Edge `wyslij-zapytanie` (Deno) |
-| Poczta | Resend, wywoływany wyłącznie przez funkcję `wyslij-zapytanie` |
+| Hosting i zaplecze | Vercel (nagłówki bezpieczeństwa w `app/vercel.json`). Supabase: PostgreSQL z regułami dostępu, logowanie z kodem TOTP, funkcja Edge `wyslij-zapytanie`. Poczta: Resend, wywoływany tylko z tej funkcji |
 
 ### Zmienne środowiskowe
 
-Wartości nie ma w repozytorium. Zmienne `VITE_…` Vite wkleja do paczki strony przy budowaniu, więc po ich zmianie w Vercel trzeba wdrożyć stronę ponownie. Wszystkie trzy są publiczne z założenia: trafiają do przeglądarki.
+Wartości nie ma w repozytorium. Zmienne `VITE_…` są publiczne (trafiają do przeglądarki), a Vite wkleja je do paczki przy budowaniu, więc po ich zmianie w Vercel stronę trzeba wdrożyć ponownie.
 
-| Nazwa | Gdzie się ją ustawia | Co to jest |
+| Nazwa | Gdzie | Co to jest |
 |---|---|---|
-| `VITE_SUPABASE_URL` | `app/.env.local` lokalnie; Vercel → Settings → Environment Variables | Adres projektu Supabase |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | jak wyżej | Klucz „Publishable key” z Supabase (Project Settings → API Keys). Nigdy klucz z sekcji „Secret keys”. Uwaga: w Vercel jest ustawiony tylko dla środowiska Production, więc wdrożenia Preview go nie mają |
-| `VITE_ADMIN_CONTACT_EMAIL` | jak wyżej (w Vercel: Production i Preview) | Adres, który ekran logowania podaje osobom, które straciły dostęp |
-| `RESEND_API_KEY` | Supabase → Edge Functions → Secrets | Klucz API usługi Resend z uprawnieniem „Sending access”. Na 2026-12-13 nie jest ustawiony. Funkcja widzi nowy sekret od razu, bez ponownego wdrożenia |
-| `RFQ_FROM` | Supabase → Edge Functions → Secrets (opcjonalny) | Nadawca wiadomości po weryfikacji własnej domeny w Resend, np. w postaci `PartPark <adres@domena>`. Bez niego nadawcą jest adres testowy usługi |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_ANON_KEY` | ustawia sam Supabase | Funkcja `wyslij-zapytanie` czyta je, żeby wołać bazę tokenem klienta. Nic nie trzeba robić |
+| `VITE_SUPABASE_URL` | `app/.env.local`; Vercel → Settings → Environment Variables | Adres projektu Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | jak wyżej | „Publishable key” z Supabase (Project Settings → API Keys), nigdy „Secret key”. W Vercel ustawiony tylko dla Production: wdrożenia Preview go nie mają |
+| `VITE_ADMIN_CONTACT_EMAIL` | jak wyżej (w Vercel: Production i Preview) | Adres kontaktowy na ekranie logowania |
+| `RESEND_API_KEY` | Supabase → Edge Functions → Secrets | Klucz Resend z uprawnieniem „Sending access”. Na 2026-12-13 nieustawiony. Działa od razu, bez ponownego wdrożenia |
+| `RFQ_FROM` | jak wyżej, opcjonalny | Nadawca w zweryfikowanej domenie, np. `PartPark <adres@domena>`; bez niego nadawcą jest adres testowy Resend |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_ANON_KEY` | ustawia Supabase | Czyta je funkcja `wyslij-zapytanie`; nic nie trzeba robić |
 
-Tylko dla testów, opcjonalnie: `E2E_ONLY` (jeden scenariusz po fragmencie nazwy), `SHOTS` (katalog na zrzuty ekranu), `COLOR_SCHEME` (`dark` dla ciemnego motywu), `PW_CHANNEL` (przeglądarka z systemu zamiast pobranego Chromium), `PDF_DUMP` (zapis pliku PDF z testu). `VITE_E2E` ustawia skrypt testów sam.
+Tylko w testach, opcjonalne: `E2E_ONLY`, `SHOTS`, `COLOR_SCHEME`, `PW_CHANNEL`, `PDF_DUMP` (opis w `app/tests/e2e.mjs`).
 
 ### Lokalnie
 
@@ -48,61 +46,50 @@ cd app
 npm ci                            # zależności z package-lock.json
 cp .env.example .env.local        # wpisz wartości trzech zmiennych VITE_…
 npm run dev                       # http://localhost:5173
-npm run build && npm run preview  # zbudowana wersja na http://localhost:4173
-```
-
-Do logowania lokalnie potrzebne jest konto w projekcie Supabase (zaproszenie, patrz niżej) i adres `http://localhost:5173/**` na liście „Redirect URLs” w Supabase.
-
-Testy nie potrzebują Supabase ani internetu (poza jednorazowym pobraniem Chromium):
-
-```bash
-npx playwright install chromium   # raz, przed pierwszym uruchomieniem testów ekranów
+npm run build && npm run preview  # zbudowana wersja: http://localhost:4173
+npx playwright install chromium   # raz, przed pierwszymi testami ekranów
 npm test                          # 71 testów bazy (PGlite) i 26 scenariuszy ekranów (Playwright)
 npm run lint                      # oxlint
 ```
 
-Testy bazy ładują wszystkie migracje z `supabase/migrations/` do bazy PostgreSQL w pamięci. Testy ekranów budują aplikację, podają ją z nagłówkami z `app/vercel.json` i zastępują Supabase atrapą. Program `pdftotext` (pakiet poppler) jest opcjonalny: bez niego jeden test treści pliku PDF jest pomijany.
+Logowanie lokalne wymaga konta w projekcie Supabase i adresu `http://localhost:5173/**` w „Redirect URLs”. Testy nie potrzebują Supabase: baza to migracje wczytane do PGlite, a ekrany działają na atrapie. Bez programu `pdftotext` jedno sprawdzenie treści pliku PDF jest pomijane.
 
 ### Ustawienia w Supabase (poza repozytorium)
 
-Obecny projekt: `partpark` w organizacji PartPark (zarządzanej przez Vercel Marketplace), region Central EU (Frankfurt, `eu-central-1`), plan Free. Dla nowego projektu albo do sprawdzenia obecnego:
+Obecny projekt: `partpark` w organizacji PartPark (zarządzanej przez Vercel Marketplace), region Central EU (Frankfurt), plan Free.
 
-1. **Region:** wybierz konkretny region w UE, np. „Central EU (Frankfurt)”. Ogólny wybór „Europe” umieścił kiedyś projekt w Londynie.
-2. **Data access przy zakładaniu projektu:** „Enable Data API” włączone, „Grant API access to new tables automatically” **wyłączone**, „Enable RLS on new tables automatically” włączone. Uprawnienia do tabel nadają wyłącznie migracje.
-3. **SQL Editor:** wykonaj po kolei wszystkie pliki z `supabase/migrations/` (14 plików, w kolejności nazw), potem `supabase/seed.sql`, `supabase/seed-rowery.sql` i `supabase/seed-miniatury.sql`. Przy ostatnim panel ostrzega o „UPDATE without a WHERE clause”; to fałszywy alarm, bo każdy wiersz ma `where code = …`. Migracje wykonywano ręcznie w SQL Editor, więc historia migracji Supabase CLI ich nie zna: przed użyciem `supabase db push` trzeba ją uzgodnić.
-4. **Authentication → Sign In / Providers:** „Allow new users to sign up” wyłączone; „Confirm email” włączone; w dostawcy Email „Minimum password length” 12 i „Secure password change” włączone; „Require current password when updating” wyłączone (zaproszony użytkownik nie ma jeszcze hasła).
-5. **Authentication → URL Configuration:** „Site URL” to adres aplikacji na Vercel; „Redirect URLs” to ten adres z końcówką `/**` oraz `http://localhost:5173/**`.
-6. **MFA:** TOTP jest włączone domyślnie; niczego nie zmieniaj. Na wartościach domyślnych zostały też „Enable magic links and email OTP” i „Limit duration of AAL1 sessions” (patrz „Czego nie sprawdzono”).
-7. **Klucze JWT:** projekt podpisuje tokeny kluczem ECC (P-256), dlatego w funkcji niżej przełącznik starych tokenów jest wyłączony.
-8. **Edge Functions:** funkcja `wyslij-zapytanie` z pliku `supabase/functions/wyslij-zapytanie/index.ts`, wdrożona w panelu (Edge Functions → wyslij-zapytanie → Code → „Deploy updates”). W Settings funkcji „Verify JWT with legacy secret” jest **wyłączone**; dostępu pilnuje baza, bo funkcja woła ją tokenem klienta. Funkcja nie wdraża się z GitHuba: po każdej zmianie pliku trzeba ją wdrożyć ręcznie.
-9. **Edge Functions → Secrets:** `RESEND_API_KEY`, opcjonalnie `RFQ_FROM` (tabela wyżej).
-10. **Konta:** Authentication → Users → „Invite user”. Nowe konto dostaje profil bez roli; role Klient i Producent nadaje administrator w aplikacji. Rolę administratora i nowego producenta dodaje się zapytaniem SQL (gotowe zapytania w [app/README.md](./app/README.md), część „Konta i role”). Wbudowana poczta Supabase wysyła najwyżej 2 wiadomości na godzinę, a szablony zaproszeń są po angielsku (plan Free).
-11. **Advisors → Security Advisor:** po wszystkich migracjach 0 błędów i jedno ostrzeżenie: ochrona przed hasłami z wycieków, dostępna dopiero w planie Pro.
+1. **Region:** konkretny region w UE; ogólny wybór „Europe” umieścił kiedyś projekt w Londynie.
+2. **Data access przy zakładaniu projektu:** Data API włączone, „Grant API access to new tables automatically” **wyłączone**, „Enable RLS on new tables automatically” włączone. Uprawnienia do tabel nadają migracje.
+3. **SQL Editor:** po kolei 14 plików z `supabase/migrations/`, potem `seed.sql`, `seed-rowery.sql` i `seed-miniatury.sql`. Ostrzeżenie „UPDATE without a WHERE clause” przy ostatnim to fałszywy alarm (każdy wiersz ma `where code = …`). Migracje wykonywano ręcznie, więc historia Supabase CLI ich nie zna: przed `supabase db push` trzeba ją uzgodnić.
+4. **Authentication → Sign In / Providers:** rejestracja wyłączona, „Confirm email” włączone, hasło co najmniej 12 znaków, „Secure password change” włączone, „Require current password when updating” wyłączone.
+5. **URL Configuration:** „Site URL” to adres aplikacji; „Redirect URLs” to ten adres z `/**` oraz `http://localhost:5173/**`.
+6. **MFA:** TOTP jest włączone domyślnie. Na wartościach domyślnych zostały też „Enable magic links and email OTP” i „Limit duration of AAL1 sessions”.
+7. **Edge Functions:** `wyslij-zapytanie` wdraża się ręcznie w panelu (Code → „Deploy updates”), nie z GitHuba. „Verify JWT with legacy secret” jest **wyłączone**: tokeny podpisuje klucz ECC (P-256), a dostępu pilnuje baza.
+8. **Edge Functions → Secrets:** `RESEND_API_KEY`, opcjonalnie `RFQ_FROM`.
+9. **Konta:** Authentication → Users → „Invite user”. Role Klient i Producent nadaje administrator w aplikacji; administratora i nowego producenta dodaje się zapytaniem SQL ([app/README.md](./app/README.md), „Konta i role”). Wbudowana poczta wysyła 2 wiadomości na godzinę, szablony są po angielsku.
+10. **Security Advisor:** 0 błędów i 1 ostrzeżenie (ochrona przed hasłami z wycieków jest tylko w planie Pro).
 
-W bazie są dwa konta: administrator platformy, który ma też role Klient i Producent (Producent E), oraz konto producenta (Producent D). Ich dane logowania nie są w repozytorium; nowa osoba potrzebuje zaproszenia od kogoś z dostępem do projektu Supabase.
+W bazie są dwa konta: administrator (także Klient i Producent E) oraz Producent D. Danych logowania nie ma w repozytorium; nowa osoba potrzebuje zaproszenia.
 
 ### Ustawienia w Vercel (poza repozytorium)
 
-- Projekt `partpark-app` w zespole PartPark, połączony z repozytorium GitHub `Ynteres/PartPark`, gałąź produkcyjna `main`. Każdy commit na `main` wdraża się sam, także zmiana samych dokumentów.
-- Root Directory: `app`. Framework Preset: Vite. Build Command, Output Directory (`dist`) i Install Command: domyślne dla Vite.
-- Node.js Version: 26.x.
+- Projekt `partpark-app` w zespole PartPark, repozytorium `Ynteres/PartPark`, gałąź `main`: każdy commit wdraża się sam.
+- Root Directory `app`, Framework Preset Vite, polecenia i katalog wyniku `dist` domyślne; Node.js 26.x.
 - Environment Variables: trzy zmienne `VITE_…` z tabeli wyżej.
-- Deployment Protection: Vercel Authentication w trybie Standard. Adresy pojedynczych wdrożeń i wdrożenia Preview wymagają logowania do Vercel; domena produkcyjna `partpark-app.vercel.app` jest publiczna.
-- Domena: tylko `partpark-app.vercel.app`, bez własnej. Po zmianie adresu zmień też „Site URL” i „Redirect URLs” w Supabase.
-- `app/vercel.json` pozwala stronie łączyć się tylko z `*.supabase.co`. Własna domena Supabase wymaga zmiany `connect-src` w Content-Security-Policy.
-- Z tym samym repozytorium jest połączony drugi projekt, `partpark-prototype`, który podaje prototyp. Każdy commit wdraża więc dwa projekty.
-- Plan Hobby pozwala na 100 wdrożeń dziennie. 2026-12-06 limit się wyczerpał, bo do repozytorium było wtedy podłączonych pięć projektów; trzy zbędne zostały odłączone i usunięte.
+- Deployment Protection: Standard. Wdrożenia Preview i adresy pojedynczych wdrożeń wymagają logowania do Vercel; domena `partpark-app.vercel.app` jest publiczna.
+- Bez własnej domeny. Po zmianie adresu popraw „Site URL” i „Redirect URLs” w Supabase. Własna domena Supabase wymaga zmiany `connect-src` w `app/vercel.json`.
+- Drugi projekt, `partpark-prototype`, podaje prototyp z tego repozytorium, więc commit tworzy dwa wdrożenia. Plan Hobby pozwala na 100 wdrożeń dziennie; 2026-12-06, przy pięciu podłączonych projektach, limit się wyczerpał.
 
 ### Wysyłka e-mailem (Resend, poza repozytorium)
 
-1. Konto Resend na adres skrzynki platformy part.park@proton.me (bez własnej domeny Resend wysyła tylko na adres właściciela konta).
-2. Resend → API Keys → „Create API Key”, uprawnienie „Sending access”.
-3. Klucz jako sekret `RESEND_API_KEY` w Supabase (Edge Functions → Secrets). Strony nie trzeba wdrażać ponownie: po zalogowaniu przycisk „Wyślij” staje się aktywny.
-4. Żeby wysyłać do prawdziwych biur obsługi klienta: Resend → Domains → „Add Domain”, rekordy DNS, weryfikacja, potem sekret `RFQ_FROM` z adresem w tej domenie.
+1. Konto Resend na part.park@proton.me; bez własnej domeny Resend wysyła tylko na adres właściciela konta.
+2. API Keys → „Create API Key”, uprawnienie „Sending access”.
+3. Klucz jako sekret `RESEND_API_KEY` w Supabase; przycisk „Wyślij” staje się aktywny bez wdrażania strony.
+4. Do prawdziwych biur obsługi klienta: Domains → „Add Domain”, rekordy DNS, weryfikacja, potem sekret `RFQ_FROM`.
 
 ### Dostępy
 
-Konto GitHub `Ynteres`, zespół Vercel PartPark, organizacja Supabase PartPark, skrzynka part.park@proton.me i ewentualne konto Resend należą do właściciela PartPark. Repozytorium jest publiczne, ale wdrożenie wymaga dostępu do tych kont: przekazanie ich jest poza repozytorium.
+Konto GitHub `Ynteres`, zespół Vercel i organizacja Supabase PartPark, skrzynka part.park@proton.me i ewentualne konto Resend należą do właściciela PartPark. Przekazanie dostępu odbywa się poza repozytorium.
 
 ## Co sprawdzono, a czego nie
 
