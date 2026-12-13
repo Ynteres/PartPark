@@ -6,7 +6,7 @@ Ten plik jest napisany dla osoby, która przejmuje aplikację bez kontaktu z jej
 
 | | |
 |---|---|
-| Aplikacja | https://partpark-app.vercel.app (logowanie hasłem i kodem z aplikacji uwierzytelniającej; konta zaprasza administrator PartPark) |
+| Wersja finalna | https://partpark-app.vercel.app (logowanie hasłem i kodem z aplikacji uwierzytelniającej; konta zaprasza administrator PartPark). Kod aplikacji, bazy i funkcji wysyłki pochodzi z commitów z 2026-12-08 (ostatni: `c7eed30`); późniejsze commity zmieniają tylko dokumenty |
 | Prototyp | https://partpark-prototype.vercel.app/partpark-prototyp.html (bez logowania, dane fikcyjne) |
 | Stan na 2026-12-13 | Aplikacja MVP z trzema panelami: Klienta, Producenta i Administratora, wdrożona na Vercel i Supabase. Specyfikacja w wersji 1.17, prototyp w wersji 12 |
 | Charakter | Projekt szkoleniowy kursu AIDEAS Vibe Coding. Wszystkie dane są fikcyjne |
@@ -18,6 +18,7 @@ Ten plik jest napisany dla osoby, która przejmuje aplikację bez kontaktu z jej
 
 | | |
 |---|---|
+| Wersja finalna | https://partpark-app.vercel.app: produkcyjne wdrożenie projektu Vercel `partpark-app` z gałęzi `main` |
 | Wariant budowania | **Vite 8** z React 19 i TypeScript: aplikacja jednostronicowa (SPA) bez własnego serwera; dane, logowanie i wysyłkę obsługuje Supabase. Kod w `app/` |
 | Node.js | **22 lub nowszy** (`engines` w `app/package.json`); testy przechodziły na 22.23. Vercel buduje na Node.js 26.x |
 | Port lokalnie | **5173** (`npm run dev`, domyślny port Vite); **4173** (`npm run preview`) |
@@ -61,8 +62,8 @@ Obecny projekt: `partpark` w organizacji PartPark (zarządzanej przez Vercel Mar
 1. **Region:** konkretny region w UE; ogólny wybór „Europe” umieścił kiedyś projekt w Londynie.
 2. **Data access przy zakładaniu projektu:** Data API włączone, „Grant API access to new tables automatically” **wyłączone**, „Enable RLS on new tables automatically” włączone. Uprawnienia do tabel nadają migracje.
 3. **SQL Editor:** po kolei 14 plików z `supabase/migrations/`, potem `seed.sql`, `seed-rowery.sql` i `seed-miniatury.sql`. Ostrzeżenie „UPDATE without a WHERE clause” przy ostatnim to fałszywy alarm (każdy wiersz ma `where code = …`). Migracje wykonywano ręcznie, więc historia Supabase CLI ich nie zna: przed `supabase db push` trzeba ją uzgodnić.
-4. **Authentication → Sign In / Providers:** rejestracja wyłączona, „Confirm email” włączone, hasło co najmniej 12 znaków, „Secure password change” włączone, „Require current password when updating” wyłączone.
-5. **URL Configuration:** „Site URL” to adres aplikacji; „Redirect URLs” to ten adres z `/**` oraz `http://localhost:5173/**`.
+4. **Authentication → Sign In / Providers:** tylko dostawca Email (telefon i konta anonimowe wyłączone), rejestracja wyłączona, „Confirm email” włączone, hasło co najmniej 12 znaków, „Secure password change” włączone, „Require current password when updating” wyłączone.
+5. **URL Configuration:** „Site URL” to `https://partpark-app.vercel.app`; „Redirect URLs” to ten adres z `/**` oraz `http://localhost:5173/**`.
 6. **MFA:** TOTP jest włączone domyślnie. Na wartościach domyślnych zostały też „Enable magic links and email OTP” i „Limit duration of AAL1 sessions”.
 7. **Edge Functions:** `wyslij-zapytanie` wdraża się ręcznie w panelu (Code → „Deploy updates”), nie z GitHuba. „Verify JWT with legacy secret” jest **wyłączone**: tokeny podpisuje klucz ECC (P-256), a dostępu pilnuje baza.
 8. **Edge Functions → Secrets:** `RESEND_API_KEY`, opcjonalnie `RFQ_FROM`.
@@ -97,14 +98,15 @@ Pełna lista założeń z numerami S1–S23 jest w [docs/otwarte-kwestie.md](./d
 
 ### Sprawdzone
 
-- **Testy automatyczne:** 71 testów bazy i 26 scenariuszy ekranów, `tsc -b` i oxlint (bez błędów, dwa ostrzeżenia). Ostatnie pełne uruchomienie na świeżej kopii z GitHuba: noc z 8 na 9 grudnia 2026; kod aplikacji od tego czasu się nie zmienił.
+- **Testy automatyczne:** 71 testów bazy i 26 scenariuszy ekranów, `tsc -b` i oxlint (bez błędów, dwa ostrzeżenia). Ostatnie pełne uruchomienie: 2026-12-13, na Node.js 22.23, na kopii identycznej z GitHubem, czyli z kodem wersji finalnej.
   - Testy bazy sprawdzają, co widzi i może zmienić każda rola z drugim składnikiem i bez niego, izolację producentów (pytania o cudze dane po identyfikatorach) oraz funkcje publikacji, cen, importu, zapytań, wysyłki, statusów i miniatur.
   - Testy ekranów przechodzą trzy panele na oknach komputera i telefonu, pobierają pliki ZIP, PDF i XML i sprawdzają ich treść, wczytują prawdziwy plik STEP przy nagłówkach z `vercel.json`.
 - **Prawdziwa baza:** każda migracja była wykonana dopiero po sprawdzeniu sumy SHA-256 pliku z GitHuba. Po każdej agent sprawdzał zapytaniami w imieniu kont (podstawiony token, wszystkie zapisy wycofane), co widzą i co mogą zmienić klient, producent, administrator, konto bez roli i konto bez drugiego składnika. Security Advisor: 0 błędów.
 - **Logowanie na prawdziwym projekcie:** 2026-12-06 dwa konta (administrator i klient) przeszły zaproszenie, ustawienie hasła, dodanie aplikacji uwierzytelniającej i ekran swojej roli.
-- **Wdrożona strona bez logowania:** ekran logowania, siedem nagłówków bezpieczeństwa i Content-Security-Policy bez `'unsafe-eval'`, teksty licencji pod `/licenses/`, utworzenie pliku PDF na stronie, odczyt pliku STEP przez konwerter, obecność nowych ekranów w paczce. 2026-12-13: domena produkcyjna odpowiada bez ciasteczek Vercel (kod 200), więc jest publiczna.
+- **Wersja finalna bez logowania (2026-12-13):** https://partpark-app.vercel.app odpowiada bez ciasteczek Vercel (kod 200) i pokazuje ekran logowania z adresem kontaktowym. Serwer wysyła siedem nagłówków bezpieczeństwa, a Content-Security-Policy nie ma `'unsafe-eval'`. Paczka strony zawiera ekrany trzech paneli, przycisk „Wyślij ponownie” i napis „Wygenerowano przy pomocy AI”. Serwer logowania Supabase zgłasza wyłączoną rejestrację i samo logowanie e-mailem, zapytanie o produkty bez logowania kończy się odmową (HTTP 401), a funkcja wysyłki odpowiada, że wysyłka nie jest włączona.
+- **Wcześniejsze wdrożenia bez logowania (6–8 grudnia):** teksty licencji pod `/licenses/`, utworzenie pliku PDF na stronie, odczyt pliku STEP przez konwerter.
 - **Wdrożona strona po zalogowaniu:** tylko ręcznie przez właściciela; jego zrzut z 2026-12-08 pokazuje listę „Moje zapytania” ze statusem od producenta.
-- **Funkcja wysyłki:** próba w Node.js na atrapie bazy i usługi pocztowej; na prawdziwym projekcie odpowiada, że wysyłka nie jest włączona.
+- **Funkcja wysyłki:** próba w Node.js na atrapie bazy i usługi pocztowej.
 
 ### Niesprawdzone
 
@@ -130,6 +132,7 @@ Pełna lista założeń z numerami S1–S23 jest w [docs/otwarte-kwestie.md](./d
 - Mam konta GitHub, Vercel, Supabase i skrzynkę platformy. Klucz publiczny Supabase wpisałem w Vercel sam. Hasła, kody z aplikacji uwierzytelniającej i klucze wpisuję tylko ja.
 - Logowałem się kontami w aplikacji i sprawdzałem ekrany ręcznie; zgłaszałem uwagi z użycia, np. że nie widać, czy zapytanie wysłano.
 - Zgadzałem się na zmiany nieodwracalne albo dotyczące bezpieczeństwa: usunięcie zbędnych projektów w Vercel i Supabase oraz wyłączenie „Verify JWT with legacy secret” w funkcji wysyłki.
+- Zleciłem ten opis dla osoby, która przejmie aplikację, i określiłem, co ma zawierać: wariant budowania, wersję Node.js, port, zmienne tylko z nazwy i ustawienia spoza repozytorium.
 
 ### Agent
 
