@@ -70,7 +70,7 @@ Obecny projekt: `partpark` w organizacji PartPark (zarządzanej przez Vercel Mar
 9. **Konta:** Authentication → Users → „Invite user”. Role Klient i Producent nadaje administrator w aplikacji; administratora i nowego producenta dodaje się zapytaniem SQL ([app/README.md](./app/README.md), „Konta i role”). Wbudowana poczta wysyła 2 wiadomości na godzinę, szablony są po angielsku.
 10. **Security Advisor:** 0 błędów i 1 ostrzeżenie (ochrona przed hasłami z wycieków jest tylko w planie Pro).
 
-W bazie są dwa konta: administrator (także Klient i Producent E) oraz Producent D. Danych logowania nie ma w repozytorium; nowa osoba potrzebuje zaproszenia.
+W bazie jest pięć kont (stan na 2026-12-13): administrator (także Klient i Producent E), Producent D, dwa konta Klient i Producent E, w tym konto demonstracyjne w domenie demo.com bez TOTP (otwarte znalezisko audytu bezpieczeństwa z 2026-12-13), oraz konto testowe w domenie example.com. Danych logowania nie ma w repozytorium; nowa osoba potrzebuje zaproszenia.
 
 ### Ustawienia w Vercel (poza repozytorium)
 
